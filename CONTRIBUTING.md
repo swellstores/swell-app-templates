@@ -90,14 +90,14 @@ and their coding agent. Keep it minimal: one way to do each thing.
 ## React: deviations from upstream
 
 The base is C3's `react-ts` scaffold, preserved in the `init` commit. A fresh
-scaffold with C3 2.73.2 and `create-vite` 9.2.1 on 2026-10-02 has the same source
+scaffold with C3 2.75.3 and `create-vite` 9.4.0 on 2026-12-03 has the same source
 files; only dependency ranges moved. The complete changes to the generated tree are:
 
 - `package.json`: name `frontend` and the template version for CLI scaffolding;
   exact direct dependency versions and an npm lockfile for reproducible installs;
   Node `>=22.22.2`. Vite, `@cloudflare/vite-plugin` and Wrangler use the versions
   Vinext is qualified on, so both templates build with one Workers toolchain.
-  TypeScript stays on upstream's 6.0 line.
+  TypeScript follows upstream's 7.0 line.
 - Scripts: remove direct Cloudflare `deploy`, since Swell owns deployment; add
   `typecheck`, `check` and the one-shot `prepare:managed`. Upstream `dev`, `build`,
   `lint` (oxlint with upstream's `.oxlintrc.json`), `preview` and `cf-typegen`

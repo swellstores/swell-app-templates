@@ -1,7 +1,7 @@
 {
   "name": "frontend",
   "private": true,
-  "version": "0.1.6",
+  "version": "0.1.7",
   "type": "module",
   "scripts": {
     "dev": "vite",
@@ -14,21 +14,21 @@
     "prepare:managed": "node scripts/prepare-managed.mjs"
   },
   "dependencies": {
-    "@swell/apps-sdk": "2.0.0",
+    "@swell/apps-sdk": "2.1.9",
     "react": "19.3.1",
     "react-dom": "19.3.1",
-    "swell-js": "5.9.4"
+    "swell-js": "5.12.1"
   },
   "devDependencies": {
-    "@cloudflare/vite-plugin": "1.68.0",
-    "@types/node": "24.19.1",
-    "@types/react": "19.3.0",
+    "@cloudflare/vite-plugin": "1.70.2",
+    "@types/node": "26.6.11",
+    "@types/react": "19.3.3",
     "@types/react-dom": "19.3.0",
-    "@vitejs/plugin-react": "6.1.1",
-    "oxlint": "1.86.0",
-    "typescript": "6.0.3",
-    "vite": "8.3.8",
-    "wrangler": "4.160.0"
+    "@vitejs/plugin-react": "6.3.1",
+    "oxlint": "1.96.0",
+    "typescript": "7.0.2",
+    "vite": "8.4.1",
+    "wrangler": "4.170.0"
   },
   "engines": {
     "node": ">=22.22.2"
