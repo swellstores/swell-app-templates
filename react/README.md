@@ -88,4 +88,4 @@ npm run check     # lint, typecheck and build, in this folder
 swell app push    # build and deploy, from the app folder
 ```
 
-Requires Node.js 22.22.2 or newer. Managed hosting is in preview.
+Requires Node.js 22.12 or newer. Managed hosting is in preview.

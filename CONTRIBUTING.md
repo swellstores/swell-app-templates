@@ -12,7 +12,7 @@ creation in `C3_VERSION` and disables automatic updates.
 
 ## Managed template verification
 
-Use Node.js 22.22.2 and Bun 1.3.14 for the current verification environment:
+The templates support Node `>=22.12.0`, the minimum Vite 8 and Wrangler 4 accept; CI runs the checks on that version and on a current LTS. Use the latest Node.js 22 release and Bun 1.3.14 for local verification:
 
 ```sh
 npm ci
@@ -34,7 +34,7 @@ The complete changes to the generated tree are:
 
 - `package.json` uses the name `frontend` and the template version for CLI
   scaffolding. Exact direct dependency versions and the npm lockfile make
-  installs reproducible. The qualified toolchain requires Node `>=22.22.2`.
+  installs reproducible. `engines` declares Node `>=22.12.0`, the toolchain's minimum.
   The manifest omits the generator's npm-only `packageManager` declaration so
   Corepack permits the CLI-selected Yarn manager.
 - Scripts: remove direct Cloudflare `deploy`, since Swell owns deployment; add
@@ -95,7 +95,7 @@ files; only dependency ranges moved. The complete changes to the generated tree 
 
 - `package.json`: name `frontend` and the template version for CLI scaffolding;
   exact direct dependency versions and an npm lockfile for reproducible installs;
-  Node `>=22.22.2`. Vite, `@cloudflare/vite-plugin` and Wrangler use the versions
+  Node `>=22.12.0`. Vite, `@cloudflare/vite-plugin` and Wrangler use the versions
   Vinext is qualified on, so both templates build with one Workers toolchain.
   TypeScript follows upstream's 7.0 line.
 - Scripts: remove direct Cloudflare `deploy`, since Swell owns deployment; add
