@@ -1,7 +1,7 @@
 {
   "name": "frontend",
   "private": true,
-  "version": "0.1.7",
+  "version": "0.1.8",
   "type": "module",
   "scripts": {
     "dev": "vite",
@@ -17,7 +17,7 @@
     "@swell/apps-sdk": "2.1.9",
     "react": "19.3.1",
     "react-dom": "19.3.1",
-    "swell-js": "5.12.1"
+    "swell-js": "~5.13.0"
   },
   "devDependencies": {
     "@cloudflare/vite-plugin": "1.70.2",

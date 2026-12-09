@@ -34,7 +34,9 @@ The complete changes to the generated tree are:
 
 - `package.json` uses the name `frontend` and the template version for CLI
   scaffolding. Exact direct dependency versions and the npm lockfile make
-  installs reproducible. `engines` declares Node `>=22.12.0`, the toolchain's minimum.
+  installs reproducible. `swell-js` alone takes patch releases (`~`): the CLI
+  writes a fresh lockfile for each new app, so a swell-js fix reaches new apps
+  without a template release. `engines` declares Node `>=22.12.0`, the toolchain's minimum.
   The manifest omits the generator's npm-only `packageManager` declaration so
   Corepack permits the CLI-selected Yarn manager.
 - Scripts: remove direct Cloudflare `deploy`, since Swell owns deployment; add
@@ -94,7 +96,8 @@ scaffold with C3 2.75.3 and `create-vite` 9.4.0 on 2026-12-03 has the same sourc
 files; only dependency ranges moved. The complete changes to the generated tree are:
 
 - `package.json`: name `frontend` and the template version for CLI scaffolding;
-  exact direct dependency versions and an npm lockfile for reproducible installs;
+  exact direct dependency versions, with `swell-js` on patch releases as in
+  Vinext, and an npm lockfile for reproducible installs;
   Node `>=22.12.0`. Vite, `@cloudflare/vite-plugin` and Wrangler use the versions
   Vinext is qualified on, so both templates build with one Workers toolchain.
   TypeScript follows upstream's 7.0 line.
@@ -169,7 +172,7 @@ Review Cloudflare/C3, framework and dependency updates weekly. Aim for monthly r
 
 The Swell CLI pins C3 and references the tag named by its `FRONTEND_TEMPLATE_REF`. A patch release moves that tag, so template hotfixes need no CLI release. A breaking template change gets the next minor tag and a CLI release that updates `FRONTEND_TEMPLATE_REF` to it.
 
-1. Update exact dependencies and lockfiles, and bump each template's `version`.
+1. Update exact dependencies and lockfiles, and bump each template's `version`. `swell-js` keeps its `~` range in all three templates; `@swell/apps-sdk` stays exact while its patch releases add API.
 2. Run `npm run sync` from the repository root. Each finalizer restores `scripts/managed-manifest.json` and `scripts/managed-wrangler.jsonc`, which are byte copies of the template's committed `package.json` and `wrangler.jsonc`; `npm run verify` fails while those snapshots are stale.
 3. Run `npm run verify`, then qualify fresh scaffolds as described above.
 4. Commit and push, then move the tag for a patch (`git tag -f <TAG> && git push --force origin <TAG>`) or create the next minor tag.
