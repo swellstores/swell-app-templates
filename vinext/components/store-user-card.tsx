@@ -3,7 +3,8 @@ import Card from "@/components/card";
 import { getBackend, getSwellContext } from "@/lib/swell";
 
 export default async function StoreUserCard() {
-  const storeUser = (await getSwellContext())?.storeUser;
+  const context = await getSwellContext();
+  const storeUser = context?.storeUser;
   let name: string | undefined;
   let message = "";
 
@@ -32,6 +33,15 @@ export default async function StoreUserCard() {
           <span className="font-medium text-slate-950">{name ? `store user ${name}` : "store user"}</span>.
           {message && ` ${message}`}
         </p>
+      ) : context?.storefrontId ? (
+        // A request for a storefront carries its id. Its viewers are shoppers.
+        <>
+          <p>
+            This is a <span className="font-medium text-slate-950">storefront</span>: every viewer is a shopper, and no
+            store user is recognized here.
+          </p>
+          <p className="mt-2">This card is a pattern for dashboard apps: delete it from a storefront.</p>
+        </>
       ) : (
         <>
           <p>
