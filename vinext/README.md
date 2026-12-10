@@ -82,4 +82,4 @@ npm run check     # generate route types, typecheck and build, in this folder
 swell app push    # build and deploy, from the app folder
 ```
 
-Requires Node.js 22.12 or newer. Managed hosting is in preview.
+Requires Node.js 22.19 or newer. Managed hosting is in preview.

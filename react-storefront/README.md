@@ -10,7 +10,7 @@ The standalone setup below is for working directly on a copy of this template.
 
 ## Local setup
 
-Use Node.js 22.12 or newer (`.nvmrc` selects the current 22 release) and Bun 1.3.14. From this directory:
+Use Node.js 22.19 or newer (`.nvmrc` selects the current 22 release) and Bun 1.3.14. From this directory:
 
 ```sh
 bun run prepare:managed
