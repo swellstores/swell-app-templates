@@ -7,7 +7,7 @@
     "sync": "node scripts/sync.mjs"
   },
   "engines": {
-    "node": ">=22.22.2"
+    "node": ">=22.19.0"
   },
   "devDependencies": {
     "playwright": "1.63.0"

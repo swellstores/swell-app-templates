@@ -12,7 +12,7 @@ creation in `C3_VERSION` and disables automatic updates.
 
 ## Managed template verification
 
-Use Node.js 22.22.2 and Bun 1.3.14 for the current verification environment:
+The templates support Node `>=22.19.0`: C3 installs the latest Wrangler while it creates an app, and Wrangler requires that from 4.173.0. CI runs the checks on that version and on a current LTS. Use the latest Node.js 22 release and Bun 1.3.14 for local verification:
 
 ```sh
 npm ci
@@ -24,7 +24,7 @@ npm run verify
 
 This checks `react`, `vinext` and `react-storefront`. To select one, pass its directory name, for example `npm run verify -- react-storefront`. React and Vinext use npm lockfiles; the storefront uses its Bun lockfile.
 
-The checks copy the template to an isolated directory, install its lockfile, simulate C3 configuration changes, run the finalizer, check types and the available lint/tests scripts, build, and exercise the local Worker and browser. Vinext has no lint or test script; its checks are typechecking, building, package capture and the local Worker and browser. React runs its `check` script (lint, typecheck and build) and has no test script. For React and Vinext, capture checks the shipped template: cache off and only `ASSETS`, no local variables file, and for Vinext the retained SSR modules. Their runtime checks share one mock platform (`scripts/mock-platform.mjs`) and use a local signing key and JWKS service with signature verification enabled, plus mock Storefront and Backend APIs. They cover no context, first and returning visitor sessions, a store user with and without permission to read the user, a failing name lookup, a failing Storefront API, invalid signatures, expired context, concurrent store isolation, and the shipped store-user-only POST. The React scenario runs the same cases through its Worker endpoints and in Chromium, where the catalog and cart are read with `swell-js`. Foreign-origin writes are represented by the visitor context the platform supplies; these checks do not test the proxy's origin enforcement. Chromium adds an item through `swell-js`, reloads, and checks that the same session is used afterwards: by the server render in Vinext, by the browser in React. Generated packages and the result summary are written under `.verification/`. Capture requires a built sibling `swell-cli` checkout; set `SWELL_CLI_PACKAGE_MODULE` to the absolute path of another built CLI's `dist/lib/apps/frontend-package.js` to use it instead. Platform responses are mocked. These checks do not establish real Swell session, tunnel or managed deployment behavior. The GitHub Actions workflow runs the same checks using the public npm package `@swell/cli@2.9.21` for capture. It requires no private repository credentials or temporary source branch. Local verification can continue to use the built sibling checkout; qualify a new published CLI version before changing the CI pin.
+The checks copy the template to an isolated directory, install its lockfile, simulate C3 configuration changes, run the finalizer, check types and the available lint/tests scripts, build, and exercise the local Worker and browser. Vinext has no lint or test script; its checks are typechecking, building, package capture and the local Worker and browser. React runs its `check` script (lint, typecheck and build) and has no test script. For React and Vinext, capture checks the shipped template: cache off and only `ASSETS`, no local variables file, and for Vinext the retained SSR modules. Their runtime checks share one mock platform (`scripts/mock-platform.mjs`) and use a local signing key and JWKS service with signature verification enabled, plus mock Storefront and Backend APIs. They cover no context, first and returning visitor sessions, a visitor on a storefront, a store user with and without permission to read the user, a failing name lookup, a failing Storefront API, invalid signatures, expired context, concurrent store isolation, and the shipped store-user-only POST. The React scenario runs the same cases through its Worker endpoints and in Chromium, where the catalog and cart are read with `swell-js`. Foreign-origin writes are represented by the visitor context the platform supplies; these checks do not test the proxy's origin enforcement. Chromium adds an item through `swell-js`, reloads, and checks that the same session is used afterwards: by the server render in Vinext, by the browser in React. Generated packages and the result summary are written under `.verification/`. Capture requires a built sibling `swell-cli` checkout; set `SWELL_CLI_PACKAGE_MODULE` to the absolute path of another built CLI's `dist/lib/apps/frontend-package.js` to use it instead. Platform responses are mocked. These checks do not establish real Swell session, tunnel or managed deployment behavior. The GitHub Actions workflow runs the same checks using the public npm package `@swell/cli@2.9.21` for capture. It requires no private repository credentials or temporary source branch. Local verification can continue to use the built sibling checkout; qualify a new published CLI version before changing the CI pin.
 
 ## Deviations from the Vinext 1.4.5 scaffold
 
@@ -34,7 +34,9 @@ The complete changes to the generated tree are:
 
 - `package.json` uses the name `frontend` and the template version for CLI
   scaffolding. Exact direct dependency versions and the npm lockfile make
-  installs reproducible. The qualified toolchain requires Node `>=22.22.2`.
+  installs reproducible. `swell-js` alone takes patch releases (`~`): the CLI
+  writes a fresh lockfile for each new app, so a swell-js fix reaches new apps
+  without a template release. `engines` declares Node `>=22.19.0`, which current Wrangler requires.
   The manifest omits the generator's npm-only `packageManager` declaration so
   Corepack permits the CLI-selected Yarn manager.
 - Scripts: remove direct Cloudflare `deploy`, since Swell owns deployment; add
@@ -94,8 +96,9 @@ scaffold with C3 2.75.3 and `create-vite` 9.4.0 on 2026-12-03 has the same sourc
 files; only dependency ranges moved. The complete changes to the generated tree are:
 
 - `package.json`: name `frontend` and the template version for CLI scaffolding;
-  exact direct dependency versions and an npm lockfile for reproducible installs;
-  Node `>=22.22.2`. Vite, `@cloudflare/vite-plugin` and Wrangler use the versions
+  exact direct dependency versions, with `swell-js` on patch releases as in
+  Vinext, and an npm lockfile for reproducible installs;
+  Node `>=22.19.0`. Vite, `@cloudflare/vite-plugin` and Wrangler use the versions
   Vinext is qualified on, so both templates build with one Workers toolchain.
   TypeScript follows upstream's 7.0 line.
 - Scripts: remove direct Cloudflare `deploy`, since Swell owns deployment; add
@@ -169,7 +172,7 @@ Review Cloudflare/C3, framework and dependency updates weekly. Aim for monthly r
 
 The Swell CLI pins C3 and references the tag named by its `FRONTEND_TEMPLATE_REF`. A patch release moves that tag, so template hotfixes need no CLI release. A breaking template change gets the next minor tag and a CLI release that updates `FRONTEND_TEMPLATE_REF` to it.
 
-1. Update exact dependencies and lockfiles, and bump each template's `version`.
+1. Update exact dependencies and lockfiles, and bump each template's `version`. `swell-js` keeps its `~` range in all three templates; `@swell/apps-sdk` stays exact while its patch releases add API.
 2. Run `npm run sync` from the repository root. Each finalizer restores `scripts/managed-manifest.json` and `scripts/managed-wrangler.jsonc`, which are byte copies of the template's committed `package.json` and `wrangler.jsonc`; `npm run verify` fails while those snapshots are stale.
 3. Run `npm run verify`, then qualify fresh scaffolds as described above.
 4. Commit and push, then move the tag for a patch (`git tag -f <TAG> && git push --force origin <TAG>`) or create the next minor tag.

@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react'
 import Card from './card'
 
-type Result = { storeUser: { name?: string } | null; message?: string }
+type Result = { storeUser: { name?: string } | null; storefront?: boolean; message?: string }
 
 // The browser cannot tell who is viewing. The Worker reads the store user from
 // Swell's request context: see getStoreUser in worker/index.ts.
@@ -32,6 +32,13 @@ export default function StoreUserCard() {
           You are viewing as {name ? '' : 'a '}
           <strong>{name ? `store user ${name}` : 'store user'}</strong>.{result.message && ` ${result.message}`}
         </p>
+      ) : result.storefront ? (
+        <>
+          <p>
+            This is a <strong>storefront</strong>: every viewer is a shopper, and no store user is recognized here.
+          </p>
+          <p>This card is a pattern for dashboard apps: delete it from a storefront.</p>
+        </>
       ) : (
         <>
           <p>

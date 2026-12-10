@@ -20,9 +20,9 @@ export async function verifyVinextTemplate(origin, asset, browser, mock) {
   assert.match(text(await bare.text()), /Not connected to a store\..*swell app dev/);
 
   const { state } = mock;
-  const home = async (storeUser = false, cookie) => {
+  const home = async (storeUser = false, cookie, claims) => {
     state.requests.length = 0;
-    const response = await fetch(origin, { headers: { ...mock.headers(storeUser), ...(cookie ? { Cookie: cookie } : {}) } });
+    const response = await fetch(origin, { headers: { ...mock.headers(storeUser, claims), ...(cookie ? { Cookie: cookie } : {}) } });
     assert.equal(response.status, 200);
     const html = await response.text();
     assert(!html.includes('private-sentinel'), 'the access token must never reach the browser');
@@ -41,6 +41,11 @@ export async function verifyVinextTemplate(origin, asset, browser, mock) {
   assert.match(visitor.response.headers.get('cache-control'), /no-store/);
   assert.deepEqual(state.requests.map((request) => `${request.method} ${request.url.pathname}`).sort(), ['GET /api/products']);
   assert(state.requests.every((request) => request.headers.authorization === `Basic ${btoa('fixture-public')}`));
+
+  // On a storefront the card names the shoppers, not --store-user: the CLI refuses that flag for a storefront app.
+  const storefront = await home(false, undefined, { storefront_id: 'sf1' });
+  assert.match(storefront.body, /This is a storefront : every viewer is a shopper, and no store user is recognized here\./);
+  assert(!storefront.body.includes('--store-user'));
 
   // A returning visitor's session reaches the Storefront API.
   await home(false, 'swell-session=visitor-session');

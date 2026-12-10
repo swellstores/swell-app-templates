@@ -42,8 +42,10 @@ export async function verifyReactTemplate(origin, asset, browser, mock) {
     assert.match(response.headers.get('cache-control'), /private, no-store/);
     return { status: response.status, body: JSON.parse(body) };
   };
-  assert.deepEqual(await storeUser(mock.headers()), { status: 200, body: { storeUser: null } });
+  assert.deepEqual(await storeUser(mock.headers()), { status: 200, body: { storeUser: null, storefront: false } });
   assert.equal(state.requests.length, 0, 'a visitor needs no Backend call');
+  // A request for a storefront: its viewers are shoppers.
+  assert.deepEqual(await storeUser(mock.headers(false, { storefront_id: 'sf1' })), { status: 200, body: { storeUser: null, storefront: true } });
 
   // Store user identity comes from signed context; the name is read with the app's token.
   assert.deepEqual(await storeUser(mock.headers(true)), { status: 200, body: { storeUser: { name: 'Fixture User' } } });
@@ -62,7 +64,7 @@ export async function verifyReactTemplate(origin, asset, browser, mock) {
   state.failUsers = false;
 
   // Legacy cookies cannot grant store user access; the signed context decides.
-  assert.deepEqual(await storeUser({ ...mock.headers(), Cookie: '_swell_admin_session=user-ok' }), { status: 200, body: { storeUser: null } });
+  assert.deepEqual(await storeUser({ ...mock.headers(), Cookie: '_swell_admin_session=user-ok' }), { status: 200, body: { storeUser: null, storefront: false } });
   assert.equal((await storeUser({ 'Swell-Context': 'invalid' })).status, 401);
 
   // Exercise the shipped store-user-only endpoint. The proxy owns origin checks;
@@ -99,14 +101,14 @@ export async function verifyReactTemplate(origin, asset, browser, mock) {
   // Browser. Each page gets the context Swell's proxy would add to its requests.
   const errors = [];
   const bodies = [];
-  const open = async (storeUser, connected = true) => {
+  const open = async (storeUser, connected = true, claims = {}) => {
     const page = await browser.newPage();
     page.on('pageerror', (error) => errors.push(error.message));
     page.on('response', (response) => {
       if (response.url().startsWith(`${origin}/app-api/`)) bodies.push(response.text().catch(() => ''));
     });
     if (connected) {
-      await page.route(`${origin}/**`, (route) => route.continue({ headers: { ...route.request().headers(), ...mock.headers(storeUser) } }));
+      await page.route(`${origin}/**`, (route) => route.continue({ headers: { ...route.request().headers(), ...mock.headers(storeUser, claims) } }));
     }
     await page.goto(origin);
     return page;
@@ -159,6 +161,12 @@ export async function verifyReactTemplate(origin, asset, browser, mock) {
   await storeUserPage.getByText('The cart could not be loaded. Please try again.').waitFor();
   state.failCatalog = false;
   await storeUserPage.close();
+
+  // On a storefront the card names the shoppers, not --store-user: the CLI refuses that flag for a storefront app.
+  const storefrontPage = await open(false, true, { storefront_id: 'sf1' });
+  await storefrontPage.getByText('This is a storefront: every viewer is a shopper, and no store user is recognized here.').waitFor();
+  assert.equal(await storefrontPage.getByText('--store-user').count(), 0);
+  await storefrontPage.close();
 
   for (const body of await Promise.all(bodies)) assert(!body.includes('private-sentinel'), 'the access token must never reach the browser');
   assert.deepEqual(errors, []);

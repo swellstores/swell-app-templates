@@ -26,7 +26,8 @@ async function getConfig(request: Request) {
 // viewer is a store user. Authorize the caller before exposing private data.
 async function getStoreUser(request: Request) {
   const context = await requireContext(request)
-  if (!context.storeUser) return json({ storeUser: null })
+  // A request for a storefront carries its id. Its viewers are shoppers, and the card says so.
+  if (!context.storeUser) return json({ storeUser: null, storefront: Boolean(context.storefrontId) })
   try {
     const backend = new SwellBackendAPI({ context })
     const user = await backend.get<{ name?: string }>(`/:users/${encodeURIComponent(context.storeUser.userId)}`, { fields: 'name' })

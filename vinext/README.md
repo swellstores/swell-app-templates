@@ -18,8 +18,9 @@ swell app dev
 ```
 
 Open the address it prints. Edits reload in place. This preview opens as a
-visitor. Run `swell app dev --store-user` to be recognized as the store user
-logged in to the CLI; anyone with the preview address then shares that access.
+visitor. In a dashboard app, run `swell app dev --store-user` to be recognized
+as the store user logged in to the CLI; anyone with the preview address then
+shares that access. A storefront app refuses the flag: its viewers are shoppers.
 The Swell dashboard shows the deployed build, after `swell app push`.
 
 Running `npm run dev` in this folder starts the frontend without Swell. The
@@ -81,4 +82,4 @@ npm run check     # generate route types, typecheck and build, in this folder
 swell app push    # build and deploy, from the app folder
 ```
 
-Requires Node.js 22.22.2 or newer. Managed hosting is in preview.
+Requires Node.js 22.19 or newer. Managed hosting is in preview.
