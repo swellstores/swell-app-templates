@@ -1,0 +1,39 @@
+import type { Product, Variant } from "swell-js";
+
+// A price in its own currency: every product carries one.
+export function money(amount: number, currency = "USD") {
+  return new Intl.NumberFormat("en-US", { style: "currency", currency }).format(amount);
+}
+
+// The name's first letter or digit, drawn on the tile of a product without a picture.
+export function initial(name: string) {
+  return name.match(/[\p{L}\p{N}]/u)?.[0].toLocaleUpperCase("en-US");
+}
+
+// The variant a product page starts on: the first value of each option.
+export function firstVariant(product: Product) {
+  const first = (product.options ?? []).filter((option) => option.variant).map((option) => option.values?.[0]?.id);
+  return product.variants?.results?.find((variant) => first.every((id) => id && variant.option_value_ids?.includes(id)));
+}
+
+// Stock is tracked and there is none, for the product or for one variant of it.
+// The store takes a sold-out item into a cart and refuses it when the order is placed,
+// so the page is what keeps it out.
+export function soldOut(product: Product, variant?: Variant) {
+  // swell-js 5.13 types a variant without the stock_status the store returns for it
+  const { stock_status } = (variant ?? product) as Pick<Product, "stock_status">;
+  return stock_status === "out_of_stock" && !product.stock_purchasable;
+}
+
+// What these pages cannot sell, in words for the shopper. The store would take each
+// into a cart as a plain item, without the plan or the choice it needs.
+export function unsellable(product: Product) {
+  if (product.purchase_options && !product.purchase_options.standard) {
+    return "Sold by subscription, which is not available here yet.";
+  }
+  const option = product.options?.find((option) => option.required && !option.variant);
+  if (option) return `Needs a choice (${option.name}) that cannot be made here yet.`;
+  if (product.bundle_items?.some((item) => !item.variant_id && item.product?.options?.some((option) => option.variant))) {
+    return "A set with choices that cannot be made here yet.";
+  }
+}

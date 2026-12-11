@@ -1,0 +1,63 @@
+---
+// The tile: one box for every picture, whatever its shape or background.
+import { initial } from "../lib/product";
+
+interface Props {
+  /** A Swell image's file, as in product.images[].file. Without one the tile shows the initial. */
+  file?: { url?: string | null } | null;
+  alt?: string;
+  /** The product's name, for the initial. Without it the tile is blank, as in the empty store. */
+  name?: string | null;
+  /** The widest the tile is drawn, in CSS pixels */
+  width: number;
+  lazy?: boolean;
+  /** The same on a product's card and on the first tile of its page: see "Page transitions" in site.css */
+  transition?: string;
+}
+const { file, alt = "", name, width, lazy, transition } = Astro.props;
+
+// Swell's CDN scales an image to the width in its URL: twice the drawn size, for dense screens
+let src = file?.url;
+if (src && URL.canParse(src)) {
+  const url = new URL(src);
+  url.searchParams.set("width", String(width * 2));
+  src = url.href;
+}
+---
+
+<div class="media" data-initial={name && initial(name)} style={transition && `view-transition-name: ${transition}`}>
+  {/* An image that fails to load removes itself, and the initial shows */}
+  {src && <img src={src} alt={alt} loading={lazy ? "lazy" : undefined} onerror="this.remove()" />}
+</div>
+
+<style>
+  /* The image sits whole inside, inset from the edges, never cropped.
+     Multiply turns a white or near-white photo background into the tile's own tone,
+     so a product shot on white looks cut out; dark and transparent images are unchanged. */
+  .media {
+    container-type: inline-size;
+    display: grid;
+    grid-template: minmax(0, 1fr) / minmax(0, 1fr);
+    place-items: center;
+    aspect-ratio: var(--ratio);
+    overflow: hidden; /* holds the ratio: without it a tall image stretches the box */
+    padding: var(--inset);
+    border-radius: var(--radius);
+    background: var(--surface);
+  }
+  .media > img {
+    width: 100%;
+    height: 100%;
+    object-fit: contain;
+    mix-blend-mode: multiply;
+  }
+  /* No image, or one that failed to load: the product's initial on the same tile, never a
+     broken-image icon. Decoration only; the name is beside it. */
+  .media[data-initial]:not(:has(> img))::before {
+    content: attr(data-initial);
+    content: attr(data-initial) / "";
+    color: color-mix(in srgb, var(--text) 11%, var(--surface));
+    font-size: 40cqi;
+    line-height: 1;
+  }
+</style>

@@ -8,7 +8,12 @@ export async function startMockPlatform(appOrigin) {
   const { crv, kty, x, y } = publicKey.export({ format: 'jwk' });
   const kid = createHash('sha256').update(JSON.stringify({ crv, kty, x, y })).digest('base64url');
   const jwk = { crv, kty, x, y, kid, alg: 'ES256', use: 'sig' };
-  const state = { requests: [], quantity: 0, failCatalog: false, denyUsers: false, failUsers: false };
+  // catalog: products for the list and for one product by slug, in place of the three below.
+  // issueSession: whether a read without a session is answered with one, as Swell does today.
+  // refuse: the errors the next add to the cart is answered with.
+  let origin;
+  const state = { requests: [], quantity: 0, failCatalog: false, denyUsers: false, failUsers: false,
+    catalog: null, issueSession: true, refuse: null };
   const server = http.createServer(async (request, response) => {
     const url = new URL(request.url, 'http://fixture');
     let body = '';
@@ -28,18 +33,34 @@ export async function startMockPlatform(appOrigin) {
     state.requests.push({ method: request.method, url, headers: request.headers, body: body ? JSON.parse(body) : undefined });
     const send = (status, data) => {
       response.writeHead(status, { 'Content-Type': 'application/json', ...cors,
-        ...(url.pathname.startsWith('/api/') && !request.headers['x-session'] ? { 'X-Session': 'issued-session' } : {}) });
+        ...(url.pathname.startsWith('/api/') && !request.headers['x-session'] && (state.issueSession || request.method !== 'GET')
+          ? { 'X-Session': 'issued-session' } : {}) });
       response.end(JSON.stringify(data));
     };
     const route = `${request.method} ${url.pathname}`;
     if (url.pathname.startsWith('/api/') && state.failCatalog) return send(500, { error: 'Fixture failure' });
+    if (state.catalog && url.pathname.startsWith('/api/products')) {
+      const slug = decodeURIComponent(url.pathname.split('/')[3] ?? '');
+      if (slug) return send(200, state.catalog.find((product) => product.slug === slug) ?? null);
+      const limit = Number(url.searchParams.get('limit')) || 15;
+      const page = Number(url.searchParams.get('page')) || 1;
+      // A list carries each product without its variants
+      const results = state.catalog.slice((page - 1) * limit, page * limit).map(({ variants, ...product }) => product);
+      return send(200, { count: state.catalog.length, page, limit, results });
+    }
     if (route === 'GET /api/products') return send(200, { count: 10, page: 1, results: [
       { id: 'p1', name: 'Fixture product', images: [{ file: { url: 'https://cdn.fixture.test/p1.jpg' } }] },
       { id: 'p2', name: 'No image' },
       { id: 'p3', name: 'Relative image', images: [{ file: { url: '/local/p3.jpg' } }] },
     ] });
-    if (route === 'GET /api/cart') return send(200, state.quantity ? { item_quantity: state.quantity } : null);
-    if (route === 'POST /api/cart/items') return send(200, { item_quantity: ++state.quantity });
+    const cart = () => ({ item_quantity: state.quantity, checkout_url: `${origin}/checkout/fixture-cart` });
+    if (route === 'GET /api/cart') return send(200, state.quantity ? cart() : null);
+    if (route === 'POST /api/cart/items') {
+      // Swell answers an item it refuses with 200 and the reasons
+      if (state.refuse) return send(200, { errors: state.refuse });
+      state.quantity += 1;
+      return send(200, cart());
+    }
     if (route === 'GET /:users/u1') {
       if (state.denyUsers) return send(403, 'The client does not have the required permissions');
       if (state.failUsers) return send(500, 'Backend failure: private-sentinel');
@@ -48,7 +69,7 @@ export async function startMockPlatform(appOrigin) {
     send(404, null);
   });
   await new Promise((resolve, reject) => { server.once('error', reject); server.listen(0, '127.0.0.1', resolve); });
-  const origin = `http://127.0.0.1:${server.address().port}`;
+  origin = `http://127.0.0.1:${server.address().port}`;
   function headers(storeUser = false, claims = {}) {
     const iat = Math.floor(Date.now() / 1000);
     const payload = { iss: origin, aud: 'fixture-app', iat, exp: iat + 60,

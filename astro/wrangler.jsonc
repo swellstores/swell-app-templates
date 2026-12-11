@@ -1,14 +1,15 @@
 {
+	// Swell builds and deploys this Worker with `swell app push`, using exactly
+	// this profile. A changed compatibility date, flag, binding or var is rejected.
+	// For configuration use app settings: a .env or .dev.vars file works in
+	// development and is not deployed.
 	"$schema": "./node_modules/wrangler/config-schema.json",
-	"compatibility_date": "2026-12-01",
-	"compatibility_flags": ["global_fetch_strictly_public"],
-	"name": "frontend",
+	"compatibility_date": "2026-09-08",
+	"compatibility_flags": [],
+	"name": "swell-astro",
 	"main": "@astrojs/cloudflare/entrypoints/server",
 	"assets": {
 		"directory": "./dist",
 		"binding": "ASSETS"
-	},
-	"observability": {
-		"enabled": true
 	}
 }

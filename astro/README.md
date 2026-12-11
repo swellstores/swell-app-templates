@@ -1,43 +1,84 @@
-# Astro Starter Kit: Minimal
+# Swell storefront
+
+A small storefront built with [Astro](https://astro.build): the store's
+products, a page for each, a cart, and Swell's hosted checkout. Swell builds
+it, hosts it and connects it to the store where the app is installed. You do
+not need a Cloudflare account.
+
+It is a place to start. Restyle it in `src/styles/site.css`, set the store's
+name in `src/store.ts`, cut the parts you do not need and add your own pages.
+
+## Develop
+
+From the app folder, one level above this one:
 
 ```sh
-npm create astro@latest -- --template minimal
+swell app dev
 ```
 
-> 🧑‍🚀 **Seasoned astronaut?** Delete this file. Have fun!
+Open the address it prints. Edits reload in place. The storefront shows the
+products of the store's test environment. If there are none yet, this adds
+eight sample products there:
 
-## 🚀 Project Structure
-
-Inside of your Astro project, you'll see the following folders and files:
-
-```text
-/
-├── public/
-├── src/
-│   └── pages/
-│       └── index.astro
-└── package.json
+```sh
+swell sample-products
 ```
 
-Astro looks for `.astro` or `.md` files in the `src/pages/` directory. Each page is exposed as a route based on its file name.
+Running `npm run dev` in this folder starts the frontend without Swell. Every
+address then says "Not connected to a store", which is expected.
 
-There's nothing special about `src/components/`, but that's where we like to put any Astro/React/Vue/Svelte/Preact components.
+Swell signs the context it sends with each request, and `src/middleware.ts`
+verifies the signature. To skip verification in local development, set
+`SWELL_VERIFY_HEADERS` to `"false"` in `.dev.vars`. `swell app push` excludes
+this file; deployed apps always verify.
 
-Any static assets, like images, can be placed in the `public/` directory.
+## Where things are
 
-## 🧞 Commands
+| Need | File |
+| --- | --- |
+| Colors, type, spacing | the tokens at the top of `src/styles/site.css` |
+| The store's name | `src/store.ts` |
+| Read the store on the server | `Astro.locals.storefront`, as in `src/pages/index.astro` |
+| Change the cart in the browser | `src/scripts/cart.ts` |
+| A product in the grid, a product's page | `src/components/ProductCard.astro`, `ProductView.astro` |
+| What a page can sell and what it cannot | `src/lib/product.ts` |
+| Display a Swell image | `src/components/Media.astro` |
+| Header, footer, fonts | `src/layouts/Layout.astro`, `src/components/Header.astro` |
 
-All commands are run from the root of the project, from a terminal:
+Each optional part says in its own comment how to remove it: the gallery
+(`Gallery.astro`), product options (`Options.astro`), the sale price
+(`Price.astro`), paging (`Pages.astro`), page transitions (`site.css`) and the
+sample products line (`index.astro`).
 
-| Command                   | Action                                           |
-| :------------------------ | :----------------------------------------------- |
-| `npm install`             | Installs dependencies                            |
-| `npm run dev`             | Starts local dev server at `localhost:4321`      |
-| `npm run build`           | Build your production site to `./dist/`          |
-| `npm run preview`         | Preview your build locally, before deploying     |
-| `npm run astro ...`       | Run CLI commands like `astro add`, `astro check` |
-| `npm run astro -- --help` | Get help using the Astro CLI                     |
+## What the hosting asks
 
-## 👀 Want to learn more?
+- **Every page renders on request.** Do not prerender a page: one build serves
+  every store and environment, so a prerendered page would show one store's
+  catalog, as it was at the push, to all of them.
+- **The server reads, the browser changes the cart.** `src/middleware.ts` puts
+  the Storefront API client in `Astro.locals.storefront`, on the shopper's
+  session. `src/scripts/cart.ts` adds to the cart with `swell-js` and links to
+  the cart's `checkout_url`. Both use the shopper's `swell-session` cookie.
+- **Swell's context stays on the server.** `Astro.locals.swell` holds
+  credentials. Only `getStorefrontConfig()` goes to the browser, as the layout
+  shows.
+- **Endpoints go under `src/pages/app-api`.** Swell reserves `/api` and
+  `/functions`.
+- **`wrangler.jsonc` is fixed.** A changed compatibility date, flag, binding or
+  variable is rejected at push. Astro's sessions and image service would each
+  add a binding, so `astro.config.mjs` turns them off.
+- **`.env` holds `ASTRO_KEY`**, which `swell create app` generated for this
+  project. `swell app push` builds with it, so unchanged source is the same
+  package at every push. It stays out of Git.
 
-Feel free to check [our documentation](https://docs.astro.build) or jump into our [Discord server](https://astro.build/chat).
+API reference: <https://developers.swell.is>. `@swell/apps-sdk` is the server
+library; `swell-js` is the browser library.
+
+## Check and deploy
+
+```sh
+npm run check     # generate types, check and build, in this folder
+swell app push    # build and deploy, from the app folder
+```
+
+Requires Node.js 22.23.4 or newer. Managed hosting is in preview.

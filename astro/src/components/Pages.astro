@@ -1,0 +1,28 @@
+---
+// More products than one page holds: plain links to the page before and the page after.
+interface Props {
+  page: number;
+  /** True when products remain after this page */
+  more: boolean;
+}
+const { page, more } = Astro.props;
+---
+
+{
+  (page > 1 || more) && (
+    <nav class="pages" aria-label="Pages">
+      {page > 1 && <a href={page === 2 ? "/" : `/?page=${page - 1}`} rel="prev">Previous page</a>}
+      {more && <a href={`/?page=${page + 1}`} rel="next">Next page</a>}
+    </nav>
+  )
+}
+
+<style>
+  .pages {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--space) calc(var(--space) * 2);
+    margin-top: calc(var(--space) * 4);
+    font-weight: 500;
+  }
+</style>

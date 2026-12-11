@@ -1,0 +1,25 @@
+---
+// A product's or a variant's price. What follows the price, such as "Sold out", goes in the slot.
+import { money } from "../lib/product";
+
+interface Props {
+  of: { price?: number | null; orig_price?: number | null };
+  currency?: string | null;
+}
+const { of, currency } = Astro.props;
+const price = money(of.price ?? 0, currency ?? undefined);
+// Sale price: on sale, Swell gives the price the shopper pays and, as orig_price, the price it was.
+// To show one price always, delete `was`, its branch in the markup and the two .sale rules.
+const was = of.orig_price && of.orig_price > (of.price ?? 0) ? money(of.orig_price, currency ?? undefined) : undefined;
+---
+
+<p class:list={["price", { sale: was }]}>
+  {was ? <><span class="sr-only">Sale price</span> {price} <s><span class="sr-only">was</span> {was}</s></> : price}
+  <slot />
+</p>
+
+<style>
+  .price { font-variant-numeric: tabular-nums; }
+  .sale { color: var(--alert); }
+  .sale s { margin-left: 0.35em; color: var(--muted); }
+</style>

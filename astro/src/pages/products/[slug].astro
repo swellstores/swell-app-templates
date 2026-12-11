@@ -1,0 +1,13 @@
+---
+import Layout from "../../layouts/Layout.astro";
+import ProductView from "../../components/ProductView.astro";
+
+// The page's one read of the store: the product with its options, variants and images.
+const product = await Astro.locals.storefront.products.get(Astro.params.slug!);
+// No such product, or no longer for sale: the 404 page, with its status
+if (!product) return Astro.rewrite("/404");
+---
+
+<Layout title={product.name ?? undefined}>
+  <ProductView product={product} />
+</Layout>

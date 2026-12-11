@@ -8,13 +8,15 @@ import { spawn } from 'node:child_process';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { prepareStorefrontFixture, verifyStorefrontBrowser } from './storefront-checks.mjs';
 import { startMockPlatform } from './mock-platform.mjs';
+import { verifyAstroTemplate } from './astro-checks.mjs';
 import { verifyReactTemplate } from './react-checks.mjs';
 import { verifyVinextTemplate } from './vinext-checks.mjs';
 
 const repository = path.dirname(path.dirname(fileURLToPath(import.meta.url)));
 const requested = process.argv.slice(2);
-const templates = requested.length ? requested : ['react', 'vinext', 'react-storefront'];
-for (const name of templates) assert(['react', 'vinext', 'react-storefront'].includes(name), 'Unknown template');
+const known = ['react', 'vinext', 'astro', 'react-storefront'];
+const templates = requested.length ? requested : known;
+for (const name of templates) assert(known.includes(name), 'Unknown template');
 const report = { node: process.version, templates: {} };
 // Verification tooling only; no CLI dependency is copied into a generated app.
 const captureModule = process.env.SWELL_CLI_PACKAGE_MODULE || path.resolve(repository, '../swell-cli/dist/lib/apps/frontend-package.js');
@@ -44,7 +46,7 @@ for (const name of templates) {
   let mock;
   try {
     await fs.cp(path.join(repository, name), cwd, { recursive: true,
-      filter: (source) => !['node_modules', 'dist', '.wrangler', '.vinext', '.next', 'worker-configuration.d.ts', 'next-env.d.ts'].includes(path.basename(source)) && !source.endsWith('.tsbuildinfo') });
+      filter: (source) => !['node_modules', 'dist', '.wrangler', '.vinext', '.next', '.astro', '.env', 'worker-configuration.d.ts', 'next-env.d.ts'].includes(path.basename(source)) && !source.endsWith('.tsbuildinfo') });
     // Local experiment tarballs must retain their source-relative meaning in a clean copy.
     const originalManifest = JSON.parse(await fs.readFile(path.join(cwd, 'package.json'), 'utf8'));
     const localDependencies = Object.values({ ...originalManifest.dependencies, ...originalManifest.devDependencies })
@@ -106,7 +108,7 @@ for (const name of templates) {
       await run(['run', 'typecheck'], cwd);
       await fs.rm(path.join(cwd, 'app/check-route'), { recursive: true });
     }
-    const checks = { vinext: ['cf-typegen', 'typecheck', 'build'], react: ['cf-typegen', 'check'] }[name]
+    const checks = { vinext: ['cf-typegen', 'typecheck', 'build'], react: ['cf-typegen', 'check'], astro: ['cf-typegen', 'check'] }[name]
       ?? ['cf-typegen', 'typecheck', 'lint', 'test', 'build'];
     for (const script of checks) await run(['run', script], cwd);
     if (name !== 'react-storefront') {
@@ -143,9 +145,10 @@ for (const name of templates) {
       .filter((block) => block.headers.some((header) => /^cache-control:.*\bimmutable\b/i.test(header)))
       .map((block) => block.path);
     assert(immutableRules.length > 0, '_headers must set an immutable Cache-Control rule');
-    const hashedJs = name === 'vinext'
-      ? /^\/_next\/static\/chunks\/[A-Za-z0-9_-]{8}\.js$/
-      : /-[A-Za-z0-9_-]{6,}\.js$/;
+    const hashedJs = {
+      vinext: /^\/_next\/static\/chunks\/[A-Za-z0-9_-]{8}\.js$/,
+      astro: /^\/_astro\/.+\.[A-Za-z0-9_-]{8}\.js$/,
+    }[name] ?? /-[A-Za-z0-9_-]{6,}\.js$/;
     const hashedAssets = (await fs.readdir(assetsDir, { recursive: true }))
       .map((file) => `/${file.split(path.sep).join('/')}`)
       .filter((file) => hashedJs.test(file));
@@ -177,7 +180,7 @@ for (const name of templates) {
     assert(ready, `Worker did not start: ${logs}`);
     const page = await fetch(origin);
     assert.equal(page.status, 200);
-    if (name !== 'vinext') assert.match(await page.text(), /id="root"/);
+    if (name !== 'vinext' && name !== 'astro') assert.match(await page.text(), /id="root"/);
     if (name === 'react-storefront') {
       for (const pathname of ['/api/products', '/app-api', '/app-api/context']) {
         assert.equal((await fetch(`${origin}${pathname}`, { headers: { 'Sec-Fetch-Mode': 'navigate' } })).status, 404);
@@ -195,6 +198,8 @@ for (const name of templates) {
         await verifyStorefrontBrowser(browser, origin);
       } else if (name === 'vinext') {
         await verifyVinextTemplate(origin, hashedAssets[0], browser, mock);
+      } else if (name === 'astro') {
+        await verifyAstroTemplate(origin, hashedAssets[0], browser, mock);
       } else {
         await verifyReactTemplate(origin, hashedAssets[0], browser, mock);
       }
