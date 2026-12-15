@@ -284,14 +284,16 @@ export async function verifyAstroTemplate(origin, asset, browser, mock) {
   active.checkout_url = page.url() + '#checkout';
   await page.locator('.cart').click();
   await page.waitForURL(active.checkout_url);
-  state.requests.length = 0;
-  await page.evaluate(() => window.dispatchEvent(new PageTransitionEvent('pagehide', { persisted: true })));
-  assert.equal(await page.locator('.count').innerText(), '');
-  state.carts.delete(session);
-  await page.evaluate(() => window.dispatchEvent(new PageTransitionEvent('pageshow', { persisted: true })));
-  await page.waitForFunction(() => document.querySelector('.count').textContent === '0');
-  assert.deepEqual(calls(), ['GET /api/cart'], 'a restored checkout page reads the current cart once');
-  state.carts.set(session, active);
+  // Forward can take the shopper back to checkout between restores without a second click.
+  for (const cartAtReturn of [null, active]) {
+    state.requests.length = 0;
+    await page.evaluate(() => window.dispatchEvent(new PageTransitionEvent('pagehide', { persisted: true })));
+    assert.equal(await page.locator('.count').innerText(), '');
+    state.carts.set(session, cartAtReturn);
+    await page.evaluate(() => window.dispatchEvent(new PageTransitionEvent('pageshow', { persisted: true })));
+    await page.waitForFunction((count) => document.querySelector('.count').textContent === String(count), cartAtReturn?.item_quantity ?? 0);
+    assert.deepEqual(calls(), ['GET /api/cart'], 'one read per cached return');
+  }
   active.checkout_url = hostedUrl;
 
   withSummary = false;

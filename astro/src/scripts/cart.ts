@@ -21,16 +21,6 @@ function swell() {
       const summary = api.cart.getSummary();
       count.textContent = summary === undefined ? "" : String(summary?.item_quantity ?? 0);
     });
-    // A cached document has no fresh server count. Checkout may have changed the cart.
-    window.addEventListener("pageshow", async (event) => {
-      if (!event.persisted || !navigating) return;
-      navigating = false;
-      try {
-        await api.cart.get();
-      } catch {
-        // Keep the count unknown until the next successful cart action.
-      }
-    });
     return api;
   }).catch((error) => {
     client = undefined;
@@ -50,6 +40,16 @@ window.addEventListener("storage", (event) => {
   if (!event.key || event.key.startsWith("swell:cart-change:")) invalidate();
 });
 window.addEventListener("pagehide", invalidate);
+
+async function restoreAfterCheckout(event: PageTransitionEvent) {
+  if (!event.persisted) return;
+  navigating = false;
+  try {
+    await (await swell()).cart.get();
+  } catch {
+    // Keep the count unknown until the next successful cart action.
+  }
+}
 
 cartButton.disabled = !config;
 async function checkout(status: HTMLElement) {
@@ -74,6 +74,8 @@ async function checkout(status: HTMLElement) {
     }
     window.location.assign(url.href);
     navigating = true;
+    // Browser Forward can revisit checkout without another click on this document.
+    window.addEventListener("pageshow", restoreAfterCheckout);
   } catch {
     status.textContent = "Checkout could not be opened. Please try again.";
   } finally {
