@@ -21,6 +21,16 @@ function swell() {
       const summary = api.cart.getSummary();
       count.textContent = summary === undefined ? "" : String(summary?.item_quantity ?? 0);
     });
+    // A cached document has no fresh server count. Checkout may have changed the cart.
+    window.addEventListener("pageshow", async (event) => {
+      if (!event.persisted || !navigating) return;
+      navigating = false;
+      try {
+        await api.cart.get();
+      } catch {
+        // Keep the count unknown until the next successful cart action.
+      }
+    });
     return api;
   }).catch((error) => {
     client = undefined;
@@ -31,7 +41,6 @@ function swell() {
 // A second tab or Back from checkout can invalidate the HTML before the SDK is loaded.
 function invalidate() {
   revision++;
-  navigating = false;
   count.textContent = "";
   checkoutStatus.textContent = "";
   if (inlineCheckout) inlineCheckout.hidden = true;
@@ -41,7 +50,6 @@ window.addEventListener("storage", (event) => {
   if (!event.key || event.key.startsWith("swell:cart-change:")) invalidate();
 });
 window.addEventListener("pagehide", invalidate);
-if (performance.getEntriesByType("navigation").some((entry) => (entry as PerformanceNavigationTiming).type === "back_forward")) invalidate();
 
 cartButton.disabled = !config;
 async function checkout(status: HTMLElement) {

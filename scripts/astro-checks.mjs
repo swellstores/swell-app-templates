@@ -268,9 +268,31 @@ export async function verifyAstroTemplate(origin, asset, browser, mock) {
     await page.waitForURL(active.checkout_url);
     assert.deepEqual(JSON.parse(await page.locator('body').innerText()), active.items);
     assert.equal(cartGets(), 2, 'one failed read and one retry, even after a double click');
+    // Checkout can consume the cart while the shopper is away.
+    if (pathname === '/') state.carts.delete(session);
     await page.goBack();
     assert.equal(page.url(), origin + pathname);
+    await page.waitForFunction(() => !document.querySelector('.cart').disabled);
+    assert.equal(await page.locator('.count').innerText(), pathname === '/' ? '0' : '3');
+    assert.equal(cartGets(), 2, 'Back with fresh HTML uses its server count');
+    state.carts.set(session, active);
   }
+
+  // Keep the document alive so we can exercise the persisted lifecycle even in
+  // Chromium runs with the back/forward cache disabled by browser automation.
+  const hostedUrl = active.checkout_url;
+  active.checkout_url = page.url() + '#checkout';
+  await page.locator('.cart').click();
+  await page.waitForURL(active.checkout_url);
+  state.requests.length = 0;
+  await page.evaluate(() => window.dispatchEvent(new PageTransitionEvent('pagehide', { persisted: true })));
+  assert.equal(await page.locator('.count').innerText(), '');
+  state.carts.delete(session);
+  await page.evaluate(() => window.dispatchEvent(new PageTransitionEvent('pageshow', { persisted: true })));
+  await page.waitForFunction(() => document.querySelector('.count').textContent === '0');
+  assert.deepEqual(calls(), ['GET /api/cart'], 'a restored checkout page reads the current cart once');
+  state.carts.set(session, active);
+  active.checkout_url = hostedUrl;
 
   withSummary = false;
   await page.goto(`${origin}/products/tee`, { waitUntil: 'networkidle' });
