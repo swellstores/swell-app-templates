@@ -124,8 +124,10 @@ export async function verifyVinextTemplate(origin, asset, browser, mock) {
   await page.reload();
   await page.waitForFunction(() => document.querySelector('span.rounded-full')?.textContent === '1');
   assert.equal(await badge.textContent(), '1');
+  const issued = (await page.context().cookies()).find(({ name }) => name === 'swell-session');
+  assert(issued?.value);
   const sessions = new Set(state.requests.filter((request) => request.url.pathname.startsWith('/api/')).map((request) => request.headers['x-session']));
-  assert.deepEqual([...sessions], ['issued-session'], 'server render and browser must use the one session cookie');
+  assert.deepEqual([...sessions], [decodeURIComponent(issued.value)], 'server render and browser must use the one session cookie');
   assert(state.requests.some((request) => request.url.pathname === '/api/products'), 'the reload must include a server-side read');
   // The endpoint link leaves the page in place: the dashboard shows the app in a frame.
   const apiRoute = page.getByRole('link', { name: 'API route /app-api/hello' });

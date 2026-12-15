@@ -55,13 +55,8 @@ sample products line (`index.astro`).
 - **Every page renders on request.** Do not prerender a page: one build serves
   every store and environment, so a prerendered page would show one store's
   catalog, as it was at the push, to all of them.
-- **The server reads, the browser changes the cart.** `src/middleware.ts` puts
-  the Storefront API client in `Astro.locals.storefront`, on the shopper's
-  session. `src/scripts/cart.ts` adds to the cart with `swell-js` and links to
-  the cart's `checkout_url`. Both use the shopper's `swell-session` cookie.
-- **Swell's context stays on the server.** `Astro.locals.swell` holds
-  credentials. Only `getStorefrontConfig()` goes to the browser, as the layout
-  shows.
+- **The cart count is rendered per shopper.** The app's `swell.json` opts into `"storefront": { "context": "summary" }`. Middleware verifies the incoming context. The layout sends the public config and the cart button carries the verified cart seed. A missing observation shows “Cart” with no count. Serve these pages with `Cache-Control: private, no-store`.
+- **The browser loads the SDK on action.** The product form adds the selected options and quantity. Clicking Cart or Checkout reads the current full cart and opens its hosted `checkout_url`. Reloading the catalog or product page needs only the catalog or product read.
 - **Endpoints go under `src/pages/app-api`.** Swell reserves `/api` and
   `/functions`.
 - **`wrangler.jsonc` is fixed.** A changed compatibility date, flag, binding or

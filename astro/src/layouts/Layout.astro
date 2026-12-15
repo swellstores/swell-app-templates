@@ -24,7 +24,7 @@ const { swell } = Astro.locals;
     <Font cssVariable="--font-host-grotesk" preload />
   </head>
   <!-- data-swell is the store's public config, for swell-js in the browser (src/scripts/cart.ts).
-       Only this projection of Swell's context may leave the server. -->
+       Header.astro also renders the verified cart seed for this document. -->
   <body class="site" data-swell={swell && JSON.stringify(getStorefrontConfig(swell))}>
     <Header />
     <main>

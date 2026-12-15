@@ -1,12 +1,16 @@
 ---
 import { storeName } from "../store";
+const { cartSeed } = Astro.locals;
 ---
 
 <header>
   <a class="brand" href="/">{storeName}</a>
-  <!-- The server sends every shopper the empty cart. In the browser, the script below
-       sets the count and the link to Swell's hosted checkout when the cart has items. -->
-  <a class="cart" aria-disabled="true">Cart <span class="count"></span></a>
+  <div class="cart-action">
+    <button class="cart" type="button" disabled data-seed={JSON.stringify(cartSeed)}>
+      Cart <span class="count">{cartSeed && (cartSeed.cart?.item_quantity ?? 0)}</span>
+    </button>
+    <p class="checkout-status" role="status"></p>
+  </div>
 </header>
 
 <script>
@@ -30,7 +34,16 @@ import { storeName } from "../store";
     text-decoration: none;
     text-wrap: balance; /* a long store name breaks into two even lines */
   }
+  .cart-action { text-align: right; }
+  .checkout-status { font-size: var(--small); }
   .cart {
+    margin-left: auto;
+    padding: 0.4em 0;
+    border: 0;
+    background: transparent;
+    color: inherit;
+    font: inherit;
+    cursor: pointer;
     display: flex;
     flex: none;
     align-items: center;
@@ -38,7 +51,7 @@ import { storeName } from "../store";
     font-weight: 500;
     text-decoration: none;
   }
-  .cart[aria-disabled="true"] { color: var(--muted); }
+  .cart:disabled { color: var(--muted); cursor: default; }
   .count {
     min-width: 1.5rem;
     padding-inline: 0.4em;

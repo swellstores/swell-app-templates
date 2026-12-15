@@ -1,4 +1,4 @@
-import { generateKeyPairSync, createHash, sign } from 'node:crypto';
+import { generateKeyPairSync, createHash, randomBytes, randomUUID, sign } from 'node:crypto';
 import http from 'node:http';
 
 // Test platform with its own signing key: a JWKS service and the Storefront and
@@ -9,11 +9,10 @@ export async function startMockPlatform(appOrigin) {
   const kid = createHash('sha256').update(JSON.stringify({ crv, kty, x, y })).digest('base64url');
   const jwk = { crv, kty, x, y, kid, alg: 'ES256', use: 'sig' };
   // catalog: products for the list and for one product by slug, in place of the three below.
-  // issueSession: whether a read without a session is answered with one, as Swell does today.
   // refuse: the errors the next add to the cart is answered with.
   let origin;
-  const state = { requests: [], quantity: 0, failCatalog: false, denyUsers: false, failUsers: false,
-    catalog: null, issueSession: true, refuse: null };
+  const state = { requests: [], carts: new Map(), gatewayCartReads: 0, failCatalog: false, denyUsers: false, failUsers: false,
+    catalog: null, lazyCatalog: true, refuse: null };
   const server = http.createServer(async (request, response) => {
     const url = new URL(request.url, 'http://fixture');
     let body = '';
@@ -31,10 +30,13 @@ export async function startMockPlatform(appOrigin) {
       return response.end(JSON.stringify({ keys: [jwk] }));
     }
     state.requests.push({ method: request.method, url, headers: request.headers, body: body ? JSON.parse(body) : undefined });
+    const session = request.headers['x-session'] || randomUUID();
+    const lazyRead = state.lazyCatalog && request.method === 'GET' && url.pathname.startsWith('/api/products')
+      && request.headers['swell-session-mode'] === 'lazy';
     const send = (status, data) => {
       response.writeHead(status, { 'Content-Type': 'application/json', ...cors,
-        ...(url.pathname.startsWith('/api/') && !request.headers['x-session'] && (state.issueSession || request.method !== 'GET')
-          ? { 'X-Session': 'issued-session' } : {}) });
+        ...(url.pathname.startsWith('/api/') && !request.headers['x-session'] && !lazyRead
+          ? { 'X-Session': session } : {}) });
       response.end(JSON.stringify(data));
     };
     const route = `${request.method} ${url.pathname}`;
@@ -53,13 +55,24 @@ export async function startMockPlatform(appOrigin) {
       { id: 'p2', name: 'No image' },
       { id: 'p3', name: 'Relative image', images: [{ file: { url: '/local/p3.jpg' } }] },
     ] });
-    const cart = () => ({ item_quantity: state.quantity, checkout_url: `${origin}/checkout/fixture-cart` });
-    if (route === 'GET /api/cart') return send(200, state.quantity ? cart() : null);
+    const cart = state.carts.get(session);
+    if (route === 'GET /api/cart') return send(200, cart ?? null);
     if (route === 'POST /api/cart/items') {
-      // Swell answers an item it refuses with 200 and the reasons
+      const expected = request.headers['swell-cart-if-match'];
+      if (expected && expected !== '*' && expected !== (cart?.id ?? 'none')) {
+        return send(409, { code: 'cart_session_changed' });
+      }
       if (state.refuse) return send(200, { errors: state.refuse });
-      state.quantity += 1;
-      return send(200, cart());
+      const id = cart?.id ?? randomUUID();
+      const item = JSON.parse(body);
+      const updated = { id, items: [...(cart?.items ?? []), item],
+        item_quantity: (cart?.item_quantity ?? 0) + item.quantity, checkout_url: `${origin}/checkout/${id}` };
+      state.carts.set(session, updated);
+      return send(200, updated);
+    }
+    if (url.pathname.startsWith('/checkout/')) {
+      const current = [...state.carts.values()].find((entry) => entry.checkout_url === origin + url.pathname);
+      return send(current ? 200 : 404, current?.items);
     }
     if (route === 'GET /:users/u1') {
       if (state.denyUsers) return send(403, 'The client does not have the required permissions');
@@ -81,6 +94,21 @@ export async function startMockPlatform(appOrigin) {
     const signature = sign('sha256', Buffer.from(input), { key: privateKey, dsaEncoding: 'ieee-p1363' }).toString('base64url');
     return { 'Swell-Context': `${input}.${signature}`, 'Swell-Public-Key': 'fixture-public', 'Swell-Access-Token': 'private-sentinel' };
   }
-  return { state, origin, headers,
+  function storefrontHeaders(cookie, claims = {}, withSummary = true) {
+    const page = { storefront_id: 'sf1', ...claims };
+    if (!withSummary) return headers(false, page);
+    const session = cookie?.match(/(?:^|; *)swell-session=([^;]+)/)?.[1] ?? null;
+    const full = state.carts.get(session);
+    if (full) state.gatewayCartReads++;
+    const cart = full ? { id: full.id, item_quantity: full.item_quantity } : null;
+    const projection = encodeURIComponent(JSON.stringify({ cart, account: { name: 'private-account-fixture' } }));
+    const nonce = randomBytes(16).toString('base64url');
+    const digest = (value) => createHash('sha256').update(value).digest('base64url');
+    const scope = [nonce, page.store_id ?? 'fixture', 'fixture-public', page.storefront_id,
+      origin, new URL(appOrigin).host, session, cart];
+    page.cart_observation = { nonce, digest: digest(projection), binding: digest(JSON.stringify(scope)) };
+    return { ...headers(false, page), 'Swell-Storefront-Context': projection };
+  }
+  return { state, origin, headers, storefrontHeaders,
     close: () => new Promise((resolve, reject) => server.close((error) => error ? reject(error) : resolve())) };
 }

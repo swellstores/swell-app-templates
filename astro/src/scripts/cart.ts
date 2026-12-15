@@ -1,75 +1,113 @@
-// The cart, in the browser. The server sends every shopper the same page with an empty
-// cart; here swell-js reads the shopper's own cart from the store and changes it. Swell
-// keeps the shopper's session in the swell-session cookie, and the server reads the same
-// cookie, so the cart survives a reload. This is the one place that changes a cart.
-import type { Cart, PublicConfig, SwellClient } from "swell-js";
+import type { StorefrontCartSeed } from "swell-js";
+import type { StorefrontClient, StorefrontConfig } from "swell-js/storefront";
 
-const link = document.querySelector<HTMLAnchorElement>(".cart")!;
-const count = link.querySelector<HTMLElement>(".count")!;
-const config = document.body.dataset.swell;
+const cartButton = document.querySelector<HTMLButtonElement>(".cart")!;
+const count = cartButton.querySelector<HTMLElement>(".count")!;
+const checkoutStatus = document.querySelector<HTMLElement>(".checkout-status")!;
+const form = document.querySelector<HTMLFormElement>(".buy");
+const inlineCheckout = form?.querySelector<HTMLButtonElement>(".checkout");
+const formStatus = form?.querySelector<HTMLElement>(".status");
+const config: StorefrontConfig | undefined = document.body.dataset.swell ? JSON.parse(document.body.dataset.swell) : undefined;
+const seed: StorefrontCartSeed | undefined = cartButton.dataset.seed ? JSON.parse(cartButton.dataset.seed) : undefined;
+let client: Promise<StorefrontClient> | undefined;
+let revision = 0;
+let busy = false;
+let navigating = false;
 
-// swell-js is loaded when it is first needed, not on every page
-let client: Promise<SwellClient> | undefined;
 function swell() {
-  return (client ??= import("swell-js").then(({ default: swell }) => {
-    const options: PublicConfig = JSON.parse(config!);
-    return swell.create(options.storeId, options.publicKey, options);
-  }));
+  return client ??= import("swell-js/storefront").then(({ createClient }) => {
+    const api = createClient(config!, { transport: { type: "swell-js-5" }, initialCart: seed });
+    api.cart.subscribe(() => {
+      const summary = api.cart.getSummary();
+      count.textContent = summary === undefined ? "" : String(summary?.item_quantity ?? 0);
+    });
+    return api;
+  }).catch((error) => {
+    client = undefined;
+    throw error;
+  });
 }
 
-// The count, and the cart's own link to Swell's hosted checkout
-function show(cart: Cart | null) {
-  const quantity = cart?.item_quantity ?? 0;
-  count.textContent = quantity ? String(quantity) : "";
-  if (quantity && cart?.checkout_url) {
-    link.href = cart.checkout_url;
-    link.removeAttribute("aria-disabled");
-  } else {
-    link.removeAttribute("href");
-    link.setAttribute("aria-disabled", "true");
+// A second tab or Back from checkout can invalidate the HTML before the SDK is loaded.
+function invalidate() {
+  revision++;
+  navigating = false;
+  count.textContent = "";
+  checkoutStatus.textContent = "";
+  if (inlineCheckout) inlineCheckout.hidden = true;
+  if (form?.dataset.state === "added" && formStatus) formStatus.textContent = "";
+}
+window.addEventListener("storage", (event) => {
+  if (!event.key || event.key.startsWith("swell:cart-change:")) invalidate();
+});
+window.addEventListener("pagehide", invalidate);
+if (performance.getEntriesByType("navigation").some((entry) => (entry as PerformanceNavigationTiming).type === "back_forward")) invalidate();
+
+cartButton.disabled = !config;
+async function checkout(status: HTMLElement) {
+  if (busy || navigating) return;
+  busy = true;
+  const start = revision;
+  status.textContent = "Opening checkout…";
+  try {
+    const cart = await (await swell()).cart.get();
+    if (revision !== start) {
+      status.textContent = "Your cart changed. Try checkout again.";
+      return;
+    }
+    if (!cart || !cart.item_quantity || !cart.items?.length || cart.order_id || cart.status === "converted") {
+      status.textContent = "There are no items to check out.";
+      return;
+    }
+    const url = cart.checkout_url && URL.canParse(cart.checkout_url) ? new URL(cart.checkout_url) : undefined;
+    if (!url || !["https:", "http:"].includes(url.protocol) || url.username || url.password) {
+      status.textContent = "Checkout is unavailable. Please try again.";
+      return;
+    }
+    window.location.assign(url.href);
+    navigating = true;
+  } catch {
+    status.textContent = "Checkout could not be opened. Please try again.";
+  } finally {
+    busy = false;
   }
 }
+cartButton.addEventListener("click", () => checkout(checkoutStatus));
+inlineCheckout?.addEventListener("click", () => checkout(formStatus!));
 
-// A shopper who has added nothing has no session, so no cart: nothing is read
-if (config && document.cookie.includes("swell-session=")) {
-  swell()
-    .then((swell) => swell.cart.get())
-    .then(show)
-    .catch((error: unknown) => console.error("Cart lookup failed", error));
-}
-
-// Add to cart: the form of src/components/ProductView.astro
-const form = document.querySelector<HTMLFormElement>(".buy");
 form?.addEventListener("submit", async (event) => {
   event.preventDefault();
-  if (form.dataset.state === "pending") return;
-  const button = form.querySelector("button")!;
-  const status = form.querySelector<HTMLElement>(".status")!;
-  // Each field of the form is one option of the item: its name and the chosen value
+  if (busy || navigating) return;
+  const status = formStatus!;
+  const checkoutButton = inlineCheckout!;
+  const button = form.querySelector<HTMLButtonElement>('[type="submit"]')!;
+  const quantity = form.querySelector<HTMLInputElement>("[data-quantity]")?.valueAsNumber;
+  if (button.disabled || !Number.isSafeInteger(quantity) || !quantity || quantity < 1) return;
   const options = [...new FormData(form)].map(([name, value]) => ({ name, value: String(value) }));
+  busy = true;
   form.dataset.state = "pending";
   button.textContent = "Adding…";
+  checkoutButton.hidden = true;
+  checkoutStatus.textContent = "";
   status.textContent = "";
   try {
-    const cart = await (await swell()).cart.addItem({ product_id: form.dataset.product, quantity: 1, options });
+    const cart = await (await swell()).cart.addItem({ product_id: form.dataset.product, quantity, options });
     if ("errors" in cart) {
-      // The store refused the item, with its reasons. A refusal is returned, not thrown.
       form.dataset.state = "refused";
       status.textContent = Object.values(cart.errors).map((error) => error?.message).join(" ");
       return;
     }
     form.dataset.state = "added";
-    const checkout = Object.assign(document.createElement("a"), { href: cart.checkout_url, textContent: "Checkout" });
-    status.replaceChildren("Added to cart. ", checkout);
-    show(cart);
+    status.textContent = "Added to cart.";
+    checkoutButton.hidden = false;
     count.classList.remove("bump");
-    void count.offsetWidth; // restarts the animation when the count bumps twice
+    void count.offsetWidth;
     count.classList.add("bump");
-  } catch (error) {
-    console.error("Cart change failed", error);
+  } catch {
     form.dataset.state = "refused";
-    status.textContent = "The item could not be added. Please try again.";
+    status.textContent = "Check your cart before trying again.";
   } finally {
-    button.textContent = "Add to cart";
+    busy = false;
+    button.textContent = button.disabled ? "Sold out" : "Add to cart";
   }
 });

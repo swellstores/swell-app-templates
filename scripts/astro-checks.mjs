@@ -54,10 +54,11 @@ export async function verifyAstroTemplate(origin, asset, browser, mock) {
   const get = async (pathname, { cookie, claims, status = 200 } = {}) => {
     state.requests.length = 0;
     const response = await fetch(`${origin}${pathname}`, { redirect: 'manual',
-      headers: { ...mock.headers(false, { storefront_id: 'sf1', ...claims }), ...(cookie ? { Cookie: cookie } : {}) } });
+      headers: { ...mock.storefrontHeaders(cookie, claims), ...(cookie ? { Cookie: cookie } : {}) } });
     assert.equal(response.status, status, pathname);
     const html = await response.text();
     assert(!html.includes('private-sentinel'), 'the access token must never reach the browser');
+    assert(!html.includes('private-account-fixture'));
     return { response, html, body: text(html), reads: state.requests.map((request) => `${request.method} ${request.url.pathname}${request.url.search}`) };
   };
   state.catalog = catalog;
@@ -82,12 +83,13 @@ export async function verifyAstroTemplate(origin, asset, browser, mock) {
   assert.equal(config.publicKey, 'fixture-public');
   assert.deepEqual(config.headers, { 'Swell-Storefront-Id': 'sf1' });
 
-  // The session: Swell answers a first read with one today, and the page saves it as the SDK
-  // does everywhere. A platform that issues none leaves the visitor without a cookie.
-  assert.match(home.response.headers.get('set-cookie'), /^swell-session=issued-session; /);
-  state.issueSession = false;
-  assert.equal((await get('/')).response.headers.get('set-cookie'), null, 'no session issued, no cookie');
+  assert.equal(state.requests[0].headers['swell-session-mode'], 'lazy');
+  assert.equal(home.response.headers.get('set-cookie'), null);
   assert.equal((await get('/products/tee')).response.headers.get('set-cookie'), null);
+  // An older gateway can still issue a session on a catalog read.
+  state.lazyCatalog = false;
+  assert.match((await get('/')).response.headers.get('set-cookie'), /^swell-session=/);
+  state.lazyCatalog = true;
   // A returning shopper's session reaches the Storefront API
   const returning = await get('/', { cookie: 'swell-session=visitor-session' });
   assert(state.requests.every((request) => request.headers['x-session'] === 'visitor-session'));
@@ -123,7 +125,7 @@ export async function verifyAstroTemplate(origin, asset, browser, mock) {
   assert.deepEqual(product.reads, ['GET /api/products/tee']);
   assert.match(product.html, /<title>Fixture Tee · Store<\/title>/);
   assert.equal(product.html.match(/<div class="media"/g).length, 2);
-  assert.match(product.body, /All products Fixture Tee \$32\.00 Size S XL Color Moss Clay Add to cart /);
+  assert.match(product.body, /All products Fixture Tee \$32\.00 Size S XL Color Moss Clay Quantity Add to cart /);
   assert(!product.body.includes('Gift wrap'), 'an optional extra is not offered');
   assert.match(product.html, /<form class="buy"[^>]* data-product="p-tee" data-state="idle"/);
   assert(!/<form[^>]* (action|method)=/.test(product.html), 'the form posts nowhere: the script adds the item');
@@ -174,12 +176,24 @@ export async function verifyAstroTemplate(origin, asset, browser, mock) {
   const page = await context.newPage();
   const errors = [];
   const hosts = new Set();
+  const sdkRequests = [];
   page.on('pageerror', (error) => errors.push(error.message));
-  page.on('request', (request) => hosts.add(new URL(request.url()).origin));
+  page.on('request', (request) => {
+    const url = new URL(request.url());
+    hosts.add(url.origin);
+    if (/\/_astro\/storefront\.[^/]+\.js$/.test(url.pathname)) sdkRequests.push(url.pathname);
+  });
   await context.route('https://cdn.fixture.test/**', (route) => route.fulfill({ contentType: 'image/svg+xml', body: '<svg xmlns="http://www.w3.org/2000/svg" width="4" height="4"/>' }));
-  await page.route(`${origin}/**`, (route) => route.continue({ headers: { ...route.request().headers(), ...mock.headers(false, { storefront_id: 'sf1' }) } }));
+  let withSummary = true;
+  await context.route(`${origin}/**`, async (route) => {
+    if (!route.request().isNavigationRequest()) return route.continue();
+    const headers = await route.request().allHeaders();
+    await route.continue({ headers: { ...headers, ...mock.storefrontHeaders(headers.cookie, {}, withSummary) } });
+  });
+  const calls = () => state.requests.filter(({ url }) => url.pathname.startsWith('/api/'))
+    .map(({ method, url }) => `${method} ${url.pathname}`);
+  const cartGets = () => calls().filter((call) => call === 'GET /api/cart').length;
   state.requests.length = 0;
-  state.quantity = 0;
   await page.goto(origin, { waitUntil: 'networkidle' });
   await page.getByRole('link', { name: 'Fixture Tee' }).click();
   await page.getByRole('heading', { name: 'Fixture Tee' }).waitFor();
@@ -190,7 +204,7 @@ export async function verifyAstroTemplate(origin, asset, browser, mock) {
   assert.deepEqual([...hosts].sort(), [origin, 'https://cdn.fixture.test'].sort(), 'fonts and scripts come from the storefront itself');
 
   // A variant has its own price and stock
-  const button = page.getByRole('button');
+  const button = page.locator('.buy [type=submit]');
   const price = page.locator('.details > .price');
   await page.getByText('XL', { exact: true }).click();
   assert.match(await price.innerText(), /^Sale price\s+\$36\.00\s+was\s+\$40\.00$/);
@@ -203,41 +217,96 @@ export async function verifyAstroTemplate(origin, asset, browser, mock) {
   assert.equal(await price.innerText(), '$32.00');
   assert.equal(await button.innerText(), 'Add to cart');
 
-  // Add to cart: swell-js, in the browser, with the chosen options
-  await button.click();
-  await page.locator('.buy[data-state="added"]').waitFor();
-  const added = state.requests.find((request) => request.method === 'POST' && request.url.pathname === '/api/cart/items');
-  // swell-js sends each option's name as its id
-  assert.deepEqual(added.body, { product_id: 'p-tee', quantity: 1, options: [{ id: 'Size', value: 'S' }, { id: 'Color', value: 'Clay' }] });
-  assert.equal(await page.locator('.status').innerText(), 'Added to cart. Checkout');
-  const checkout = `${mock.origin}/checkout/fixture-cart`;
-  assert.equal(await page.locator('.status a').getAttribute('href'), checkout);
-  assert.equal(await page.locator('.count').innerText(), '1');
-  assert.equal(await page.locator('.cart').getAttribute('href'), checkout, "the cart links to Swell's hosted checkout");
-  assert.deepEqual((await context.cookies()).map((cookie) => [cookie.name, cookie.value]), [['swell-session', 'issued-session']]);
+  assert.equal(sdkRequests.length, 0, 'browsing never imports the cart SDK');
+  await page.getByLabel('Quantity').fill('2');
+  await button.press('Enter');
+  await page.getByText('Added to cart.', { exact: true }).waitFor();
+  const added = state.requests.find((request) => request.method === 'POST');
+  assert.deepEqual(added.body, { product_id: 'p-tee', quantity: 2, options: [{ id: 'Size', value: 'S' }, { id: 'Color', value: 'Clay' }] });
+  assert.equal(added.headers['swell-cart-if-match'], 'none');
+  assert.deepEqual(calls(), ['GET /api/products', 'GET /api/products/tee', 'POST /api/cart/items']);
+  assert.equal(await page.locator('.count').innerText(), '2');
+  assert.equal(sdkRequests.length, 1, 'first action imports the storefront entry');
+  const session = (await context.cookies()).find(({ name }) => name === 'swell-session').value;
+  const cart = state.carts.get(session);
+  assert.equal(cart.item_quantity, 2);
 
-  // After a reload the server reads with the same session and the browser shows the cart
   state.requests.length = 0;
-  await page.reload();
-  await page.waitForFunction(() => document.querySelector('.count')?.textContent === '1');
-  const sessions = new Set(state.requests.map((request) => request.headers['x-session']));
-  assert.deepEqual([...sessions], ['issued-session'], 'server render and browser must use the one session cookie');
-  assert.deepEqual(state.requests.map((request) => `${request.method} ${request.url.pathname}`).sort(), ['GET /api/cart', 'GET /api/products/tee']);
+  state.gatewayCartReads = 0;
+  const reload = await page.reload({ waitUntil: 'networkidle' });
+  assert.match(text(await reload.text()), /Cart 2 /, 'returning count comes in the HTML');
+  assert.equal(await page.locator('.count').innerText(), '2');
+  assert.equal(sdkRequests.length, 1, 'reload uses the HTML count without importing the SDK');
+  assert.equal(state.gatewayCartReads, 1, 'gateway reads the summary on this returning page');
+  assert.deepEqual(calls(), ['GET /api/products/tee']);
+  const stranger = await get('/');
+  assert.match(stranger.body, /Cart 0 /);
+  assert(!stranger.html.includes(cart.id));
 
-  // The store refuses an item with its reasons: the page shows them
+  // Another tab can write before this page has imported the SDK.
+  const secondTab = await context.newPage();
+  await secondTab.goto(`${origin}/products/mug`);
+  await secondTab.getByRole('button', { name: 'Add to cart' }).click();
+  await secondTab.getByText('Added to cart.').waitFor();
+  await page.waitForFunction(() => document.querySelector('.count').textContent === '');
+  await secondTab.close();
+  assert.equal(state.carts.get(session).item_quantity, 3);
+
+  // The same cart can acquire another checkout URL. A click always reads the current one.
+  const active = state.carts.get(session);
+  active.checkout_url = `${mock.origin}/checkout/updated-${cart.id}`;
+  for (const pathname of ['/', '/products/tee']) {
+    await page.goto(origin + pathname, { waitUntil: 'networkidle' });
+    const checkout = page.locator('.cart');
+    state.requests.length = 0;
+    state.failCatalog = true;
+    await checkout.press('Enter');
+    await page.getByText('Checkout could not be opened. Please try again.').waitFor();
+    assert.equal(await page.locator('.count').innerText(), '3');
+    state.failCatalog = false;
+    await checkout.evaluate((button) => { button.click(); button.click(); });
+    await page.waitForURL(active.checkout_url);
+    assert.deepEqual(JSON.parse(await page.locator('body').innerText()), active.items);
+    assert.equal(cartGets(), 2, 'one failed read and one retry, even after a double click');
+    await page.goBack();
+    assert.equal(page.url(), origin + pathname);
+  }
+
+  withSummary = false;
+  await page.goto(`${origin}/products/tee`, { waitUntil: 'networkidle' });
+  assert.equal(await page.locator('.count').innerText(), '');
+  state.requests.length = 0;
+  await button.click();
+  await page.getByText('Added to cart.').waitFor();
+  assert.equal(await page.locator('.count').innerText(), '4');
+  assert.deepEqual(calls(), ['POST /api/cart/items']);
+  const current = state.carts.get(session);
+  const inline = page.getByRole('button', { name: 'Checkout', exact: true });
+  for (const bad of [undefined, 'not a URL', 'javascript:void(0)']) {
+    current.checkout_url = bad;
+    await inline.click();
+    await page.getByText('Checkout is unavailable. Please try again.').waitFor();
+    assert.equal(page.url(), `${origin}/products/tee`);
+  }
+  for (const blocked of [{ ...current, status: 'converted' }, { ...current, order_id: 'placed' },
+    { ...current, item_quantity: 0, items: [] }, null]) {
+    state.carts.set(session, blocked);
+    await inline.click();
+    await page.getByText('There are no items to check out.').waitFor();
+    assert.equal(page.url(), `${origin}/products/tee`);
+  }
+  state.carts.set(session, current);
+  current.checkout_url = active.checkout_url;
+  await inline.press('Enter');
+  await page.waitForURL(current.checkout_url);
+  await page.goBack();
   state.refuse = { quantity: { message: 'Fixture Tee is out of stock.' } };
   await button.click();
-  await page.locator('.buy[data-state="refused"]').waitFor();
-  assert.equal(await page.locator('.status').innerText(), 'Fixture Tee is out of stock.');
-  assert.equal(await page.locator('.count').innerText(), '1');
-  assert.equal(await button.innerText(), 'Add to cart');
+  await page.getByText('Fixture Tee is out of stock.').waitFor();
   state.refuse = null;
-  // A failing Storefront API shows a general message; the details go to the console
-  state.failCatalog = true;
   await button.click();
-  await page.getByText('The item could not be added. Please try again.').waitFor();
-  state.failCatalog = false;
+  await page.getByText('Added to cart.').waitFor();
+  assert.equal(await page.locator('.count').innerText(), '5');
   assert.deepEqual(errors, []);
   await context.close();
-  Object.assign(state, { catalog: null, issueSession: true, quantity: 0 });
 }

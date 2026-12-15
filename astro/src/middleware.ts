@@ -1,6 +1,6 @@
 import { defineMiddleware } from "astro:middleware";
 import { env } from "cloudflare:workers";
-import { getStorefrontConfig, verifySwellContext } from "@swell/apps-sdk";
+import { getStorefrontCartSeed, getStorefrontConfig, verifySwellContext } from "@swell/apps-sdk";
 import { createStorefrontClient } from "@swell/apps-sdk/storefront";
 
 // Runs before every page and endpoint, so each of them finds Swell in Astro.locals.
@@ -14,7 +14,11 @@ export const onRequest = defineMiddleware(async ({ request, cookies, locals, url
   // Verified once, here: the context is valid for about a minute. An invalid one throws.
   // A page that rewrites to another, as a missing product does to /404, comes through again.
   locals.swell ??= await verifySwellContext(request.headers, { env });
-  locals.storefront ??= createStorefrontClient(getStorefrontConfig(locals.swell), {
+  locals.cartSeed = getStorefrontCartSeed(locals.swell);
+  const config = getStorefrontConfig(locals.swell);
+  locals.storefront ??= createStorefrontClient({
+    ...config, headers: { ...config.headers, "Swell-Session-Mode": "lazy" },
+  }, {
     cookies: {
       get: (name) => cookies.get(name)?.value,
       set: (name, value, options) => cookies.set(name, value, options),

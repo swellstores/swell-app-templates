@@ -13,6 +13,7 @@ const { product } = Astro.props;
 const variant = firstVariant(product);
 const refusal = unsellable(product);
 const out = soldOut(product, variant);
+const canChooseQuantity = !refusal && (!out || product.options?.some((option) => option.variant));
 ---
 
 <article class="product">
@@ -28,8 +29,12 @@ const out = soldOut(product, variant);
         Without the script the form does nothing, so it has no action to post to. */}
     <form class="buy" data-product={product.id} data-state="idle">
       {!refusal && <Options product={product} />}
+      {canChooseQuantity && (
+        <label class="quantity">Quantity <input data-quantity type="number" min="1" step="1" value="1" required /></label>
+      )}
       <button type="submit" disabled={out || Boolean(refusal)}>{refusal ? "Not available" : out ? "Sold out" : "Add to cart"}</button>
       <p class="status" role="status">{refusal}</p>
+      <button class="checkout" type="button" hidden>Checkout</button>
     </form>
 
     {/* The description is the store's own HTML */}
@@ -83,7 +88,9 @@ const out = soldOut(product, variant);
   /* Sold out: the button stays in place, switched off */
   button:disabled { background: var(--surface); color: var(--muted); cursor: not-allowed; }
   .status { min-height: 1lh; margin-top: calc(var(--space) * -0.5); font-size: var(--small); text-align: center; }
-  .status :global(a) { font-weight: 500; }
+  .checkout { justify-self: center; margin: 0; padding: 0.4em 1em; }
+  .quantity { display: flex; align-items: center; gap: 0.75em; font-size: var(--small); }
+  .quantity input { width: 5em; padding: 0.4em; font: inherit; }
   .buy[data-state="refused"] .status { color: var(--alert); }
 </style>
 

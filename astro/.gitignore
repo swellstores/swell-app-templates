@@ -28,3 +28,6 @@ worker-configuration.d.ts
 
 # Wrangler's local variables
 .dev.vars*
+
+# Unreleased SDK packages for the A5 branch
+local-sdk/
