@@ -26,18 +26,19 @@ This checks `react`, `vinext`, `astro` and `react-storefront`. To select one, pa
 
 The checks copy the template to an isolated directory, install its lockfile, simulate C3 configuration changes, run the finalizer, check types and the available lint/tests scripts, build, and exercise the local Worker and browser. Vinext has no lint or test script; its checks are typechecking, building, package capture and the local Worker and browser. React runs its `check` script (lint, typecheck and build) and has no test script. For React and Vinext, capture checks the shipped template: cache off and only `ASSETS`, no local variables file, and for Vinext the retained SSR modules. Their runtime checks share one mock platform (`scripts/mock-platform.mjs`) and use a local signing key and JWKS service with signature verification enabled, plus mock Storefront and Backend APIs. They cover no context, first and returning visitor sessions, a visitor on a storefront, a store user with and without permission to read the user, a failing name lookup, a failing Storefront API, invalid signatures, expired context, concurrent store isolation, and the shipped store-user-only POST. The React scenario runs the same cases through its Worker endpoints and in Chromium, where the catalog and cart are read with `swell-js`. Foreign-origin writes are represented by the visitor context the platform supplies; these checks do not test the proxy's origin enforcement. Chromium adds an item through `swell-js`, reloads, and checks that the same session is used afterwards: by the server render in Vinext, by the browser in React. Generated packages and the result summary are written under `.verification/`. Capture requires a built sibling `swell-cli` checkout; set `SWELL_CLI_PACKAGE_MODULE` to the absolute path of another built CLI's `dist/lib/apps/frontend-package.js` to use it instead. Astro runs its `check` script (types, `astro check` and build) and has no lint or test script. Its runtime checks (`scripts/astro-checks.mjs`) give the mock platform a catalog with one product of each kind the template tells apart, and cover: no context on any address, one storefront read for a home view and for a product page, prices in each product's currency, sale and sold-out, paging and the page past the end, the empty store in test and in live, what a page cannot sell, not found, a forged, malformed and expired context, concurrent store isolation, and the session cookie both when the platform answers a first read with a session and when it does not. In Chromium a shopper who only looks makes no Storefront API request from the browser, gets no cookie and requests nothing from another host; then a variant's own price and stock, the add through `swell-js` with the chosen options, the link to hosted checkout, the same session after a reload, and a refusal by the store. Platform responses are mocked. These checks do not establish real Swell session, tunnel or managed deployment behavior. The GitHub Actions workflow runs the same checks using the public npm package `@swell/cli@2.9.21` for capture. It requires no private repository credentials or temporary source branch. Astro is not in the workflow's matrix yet: no published CLI captures an Astro package. Add `astro` to the matrix, on Node `22.23.4` and the current LTS, with the first CLI release that does. Local verification can continue to use the built sibling checkout; qualify a new published CLI version before changing the CI pin.
 
-### Qualifying the local Astro cart changes
+### Qualifying the local Astro and Vinext cart changes
 
-This branch uses packed `swell-js` (`154e8e6`) and `@swell/apps-sdk` (`a23b7bf`) until their storefront APIs are published. Build those revisions with their repository build commands. From the templates checkout, stage the packages for `npm ci`, local CLI scaffolding and `npm run verify -- astro`:
+This branch uses packed `swell-js` (`154e8e6`) and `@swell/apps-sdk` (`a23b7bf`) until their storefront APIs are published. Build those revisions with their repository build commands. From the templates checkout, stage the packages for `npm ci`, local CLI scaffolding and `npm run verify -- astro vinext`.
 
 ```sh
-mkdir -p astro/local-sdk
+mkdir -p astro/local-sdk vinext/local-sdk
 pack_dir="$PWD/astro/local-sdk"
 (cd "$SWELL_JS_WORKTREE" && npm pack --ignore-scripts --pack-destination "$pack_dir")
 (cd "$APPS_SDK_WORKTREE" && npm pack --ignore-scripts --pack-destination "$pack_dir")
+cp astro/local-sdk/*.tgz vinext/local-sdk/
 ```
 
-Set `SWELL_JS_WORKTREE` and `APPS_SDK_WORKTREE` to those built checkouts. The lockfile checks the packed bytes. Replace the two file dependencies with their qualified release versions and sync the finalizer before publishing the template. The selected Astro scaffold needs the gateway's lazy catalog reads and cart observation support.
+Set `SWELL_JS_WORKTREE` and `APPS_SDK_WORKTREE` to those built checkouts. The lockfile checks the packed bytes. Replace the two file dependencies with their qualified release versions and sync the finalizer before publishing the template. Both scaffolds need the gateway’s lazy catalog reads and cart observation support. Vinext declares its use of the summary in `package.json` so the CLI can recognize a compatible scaffold.
 
 ## Deviations from the Vinext 1.4.5 scaffold
 
@@ -94,10 +95,9 @@ and their coding agent. Keep it minimal: one way to do each thing.
 - `components/`: three cards, one pattern per file (server storefront read, browser
   cart through `swell-js`, store user check with a Backend API read), plus the card
   shell, the `swell-js` provider and `SwellImage`.
-- `app/layout.tsx` passes the public config to the provider. `app/page.tsx` replaces
+- `app/layout.tsx` passes the public config and the verified cart seed to the provider. `app/page.tsx` replaces
   the upstream sample cards with the three pattern cards and a "not connected"
-  state for a page opened without Swell, and keeps upstream's "API route" link. The
-  upstream layout and styling are kept.
+  state for a page opened without Swell, and keeps upstream's "API route" link. The product route renders the chosen product’s options and reuses the cart form. Checkout reads the full cart on click from either route.
 - The code and `README.md` guide the app developer and coding agent. The shipped
   `POST /app-api/hello` demonstrates store user authorization without mutating data.
   Advanced recipes belong in the Swell app skill; no `AGENTS.md` is shipped.

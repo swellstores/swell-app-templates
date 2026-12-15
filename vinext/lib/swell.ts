@@ -29,7 +29,7 @@ async function requireContext() {
   return context;
 }
 
-// Only this public projection may be passed to swell-js in the browser.
+// The public SDK configuration for browser components.
 export async function getPublicConfig() {
   const context = await getSwellContext();
   return context ? getStorefrontConfig(context) : null;
@@ -39,10 +39,11 @@ export async function getPublicConfig() {
 // Swell may issue or refresh the session cookie on any call. Route handlers and
 // server actions save it; a page cannot set cookies while it renders, so there
 // the write is skipped and the browser keeps the session it has.
-export async function getStorefront() {
+export async function getStorefront({ lazyCatalog = false } = {}) {
   const config = getStorefrontConfig(await requireContext());
   const jar = await cookies();
-  return createStorefrontClient(config, {
+  const headers = lazyCatalog ? { ...config.headers, "Swell-Session-Mode": "lazy" } : config.headers;
+  return createStorefrontClient({ ...config, headers }, {
     cookies: {
       get: (name) => jar.get(name)?.value,
       set: (name, value, options) => {

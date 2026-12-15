@@ -47,8 +47,16 @@ The code and this table are the starting points for extending the app:
 
 `lib/swell.ts` connects the server SDK to the framework. It reads Swell's context
 and verifies it once per request, however many helpers run. The context contains
-credentials: keep it on the server. Only `getPublicConfig()` goes to the browser.
+credentials. Keep it on the server. The root layout passes the public config and
+the verified cart seed to one provider. A storefront scaffold requests
+`storefront.context: "summary"`. The count starts in the HTML and follows cart
+updates across client navigation. With no summary the page shows “Cart” alone.
 
+- **Catalog and checkout.** The home page and `app/products/[slug]/page.tsx` use
+  lazy catalog reads. Their form sends the selected product, options and quantity
+  from that render. Checkout reads the current full cart on click and follows its
+  `checkout_url`. Product links disable prefetch to keep unused product reads out
+  of the catalog view.
 - **Storefront API:** use `getStorefront()` on the server or `useSwell()` in a
   client component for products, cart, account and checkout. They share the
   visitor's session cookie. Prefer browser effects and event handlers for cart

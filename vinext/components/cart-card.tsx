@@ -1,75 +1,126 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState, type FormEvent } from "react";
 import Card from "@/components/card";
-import { useSwell } from "@/components/swell-provider";
+import { useCartCount, useSwell } from "@/components/swell-provider";
+import type { cartProduct } from "@/lib/cart-product";
 
-export default function CartCard() {
-  const swell = useSwell();
-  const [count, setCount] = useState<number | null>(null);
+const button = "mt-3 rounded-md border border-slate-300 bg-white px-4 py-2 font-medium hover:bg-slate-100 disabled:opacity-60";
+
+export default function CartCard({ product }: { product: ReturnType<typeof cartProduct> }) {
+  const { cart } = useSwell();
+  const count = useCartCount();
   const [message, setMessage] = useState("");
-  const [pending, setPending] = useState(false);
+  // The server-rendered form becomes actionable after its JS handlers attach.
+  const [pending, setPending] = useState(true);
+  const busy = useRef(false);
+  const openedCheckout = useRef(false);
+  const revision = useRef(0);
 
   useEffect(() => {
-    swell.cart
-      .get()
-      .then((cart) => setCount(cart?.item_quantity ?? 0))
-      .catch((error: unknown) => {
-        console.error("Cart lookup failed", error);
-        setMessage("The cart could not be loaded. Please try again.");
-      });
-  }, [swell]);
-
-  async function addItem() {
-    setMessage("");
-    setPending(true);
-    try {
-      const { results } = await swell.products.list({ limit: 1 });
-      const product = results[0];
-      if (!product?.id) {
-        setMessage("This store has no products yet.");
-        return;
-      }
-      // A product with options (size, color) is added with a value for each one.
-      // A product page lets the shopper choose; this takes the first value.
-      const options = product.options
-        ?.filter((option) => option.values?.length)
-        .map((option) => ({ name: option.name, value: option.values?.[0]?.name }));
-      const cart = await swell.cart.addItem({ product_id: product.id, quantity: 1, options });
-      if ("errors" in cart) {
-        // A refused change, such as a missing option, is returned, not thrown.
-        // Stock is not checked here: an out-of-stock item is accepted and refused when the order is placed.
-        setMessage(Object.values(cart.errors).map((error) => error?.message).join(" "));
-        return;
-      }
-      setCount(cart.item_quantity ?? 0);
-    } catch (error) {
-      console.error("Cart change failed", error);
-      setMessage("The item could not be added. Please try again.");
-    } finally {
+    setPending(false);
+    const onRestore = (event: PageTransitionEvent) => {
+      if (!event.persisted || !openedCheckout.current) return;
+      busy.current = false;
       setPending(false);
+      setMessage("");
+      // Hosted checkout may have changed the cart while this document was frozen.
+      void cart.get().catch(() => setMessage("The cart could not be loaded. Please try again."));
+    };
+    const invalidate = () => { revision.current++; };
+    const onStorage = (event: StorageEvent) => {
+      if (!event.key || event.key.startsWith("swell:cart-change:")) invalidate();
+    };
+    window.addEventListener("pagehide", invalidate);
+    window.addEventListener("storage", onStorage);
+    window.addEventListener("pageshow", onRestore);
+    return () => {
+      invalidate();
+      window.removeEventListener("pagehide", invalidate);
+      window.removeEventListener("storage", onStorage);
+      window.removeEventListener("pageshow", onRestore);
+    };
+  }, [cart]);
+
+  async function addItem(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (busy.current || !product) return;
+    const fields = new FormData(event.currentTarget);
+    const quantity = Number(fields.get("quantity"));
+    if (!Number.isSafeInteger(quantity) || quantity < 1) return;
+    const options = product.options.map(({ name }, i) => ({ name, value: String(fields.get(`option-${i}`)) }));
+    busy.current = true;
+    setPending(true);
+    setMessage("");
+    try {
+      const result = await cart.addItem({ product_id: product.id, quantity, options });
+      setMessage("errors" in result
+        ? Object.values(result.errors).map((error) => error?.message).join(" ")
+        : "Added to cart.");
+    } catch {
+      setMessage("Check your cart before trying again.");
+    } finally {
+      busy.current = false;
+      setPending(false);
+    }
+  }
+
+  async function checkout() {
+    if (busy.current) return;
+    busy.current = true;
+    setPending(true);
+    setMessage("");
+    let navigating = false;
+    const start = revision.current;
+    try {
+      const full = await cart.get();
+      if (revision.current !== start) {
+        setMessage("Your cart changed. Try checkout again.");
+        return;
+      }
+      if (!full?.item_quantity || !full.items?.length || full.order_id || full.status === "converted") {
+        setMessage("There are no items to check out.");
+        return;
+      }
+      if (cart.getSummary()?.id !== full.id) {
+        setMessage("Your cart changed. Try checkout again.");
+        return;
+      }
+      const url = full.checkout_url && URL.canParse(full.checkout_url) ? new URL(full.checkout_url) : undefined;
+      if (!url || !["http:", "https:"].includes(url.protocol) || url.username || url.password) {
+        setMessage("Checkout is unavailable. Please try again.");
+        return;
+      }
+      window.location.assign(url.href);
+      openedCheckout.current = true;
+      navigating = true;
+    } catch {
+      setMessage("Checkout could not be opened. Please try again.");
+    } finally {
+      if (!navigating) {
+        busy.current = false;
+        setPending(false);
+      }
     }
   }
 
   return (
     <Card title="Use the cart" file="components/cart-card.tsx">
-      <p className="flex items-center gap-2">
-        Items in this browser's cart
-        <span
-          className={`rounded-full bg-orange-600 px-2.5 py-0.5 text-sm font-semibold text-white ${count === null && !message ? "animate-pulse" : ""}`}
-        >
-          {count ?? "…"}
-        </span>
-      </p>
-      <button
-        className="mt-3 w-full rounded-md border border-slate-300 bg-white px-4 py-2 text-sm font-medium text-slate-950 hover:bg-slate-100 disabled:cursor-wait disabled:opacity-60"
-        disabled={pending}
-        onClick={addItem}
-        type="button"
-      >
-        Add to cart
-      </button>
-      {message && <p className="mt-3">{message}</p>}
+      <p className="font-medium">Cart <span data-cart-count>{count}</span></p>
+      {product && (
+        <form onSubmit={addItem} className="mt-3 grid gap-2">
+          <p>{product.name}</p>
+          {product.options.map(({ name, values }, i) => (
+            <label key={name}>{name} <select className="rounded border" name={`option-${i}`}>
+              {values.map((value) => <option key={value}>{value}</option>)}
+            </select></label>
+          ))}
+          <label>Quantity <input className="w-16 rounded border px-1" name="quantity" type="number" min="1" step="1" defaultValue="1" required /></label>
+          <button className={button} disabled={pending} type="submit">Add to cart</button>
+        </form>
+      )}
+      <button className={button} disabled={pending} onClick={checkout} type="button">Checkout</button>
+      <p className="mt-2" role="status">{message}</p>
     </Card>
   );
 }

@@ -1,5 +1,4 @@
-import CartCard from "@/components/cart-card";
-import CatalogCard from "@/components/catalog-card";
+import CatalogAndCart from "@/components/catalog-card";
 import StoreUserCard from "@/components/store-user-card";
 import { getSwellContext } from "@/lib/swell";
 
@@ -44,8 +43,7 @@ export default async function Home() {
 
         {swell ? (
           <div className="grid gap-4 lg:grid-cols-3">
-            <CatalogCard />
-            <CartCard />
+            <CatalogAndCart />
             <StoreUserCard />
           </div>
         ) : (
