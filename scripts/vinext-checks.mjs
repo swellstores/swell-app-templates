@@ -112,9 +112,16 @@ export async function verifyVinextTemplate(origin, asset, browser, mock) {
 
 async function verifyCartJourney(origin, browser, mock) {
   const { state } = mock;
-  state.catalog = [{ id: 'p0', name: 'Fixture Mug', slug: 'mug' }, { id: 'p1', slug: 'tee', name: 'Fixture Tee', options: [
-    { name: 'Size', values: [{ name: 'S' }, { name: 'M' }] },
-  ] }];
+  const wrap = { name: 'Gift wrap', input_type: 'select', required: false, values: [{ name: 'Box', price: 5 }] };
+  state.catalog = [
+    { id: 'p0', name: 'Fixture Mug', slug: 'mug', currency: 'USD', options: [wrap, { name: 'Retired field', active: false, required: true }] },
+    { id: 'p1', slug: 'tee', name: 'Fixture Tee', currency: 'USD', options: [
+      { name: 'Size', variant: true, values: [{ name: 'S' }, { name: 'M' }] }, wrap,
+    ] },
+    { id: 'p2', slug: 'engraved', name: 'Engraved ring', options: [
+      { name: 'Engraving', required: true, input_type: 'text' },
+    ] },
+  ];
   const context = await browser.newContext();
   try {
     let withSummary = true;
@@ -142,6 +149,8 @@ async function verifyCartJourney(origin, browser, mock) {
     await page.getByRole('link', { name: 'Fixture Tee' }).click();
     await page.getByRole('heading', { name: 'Fixture Tee' }).waitFor();
     assert.deepEqual(await context.cookies(), []);
+    assert.equal(await page.getByLabel('Gift wrap').inputValue(), '');
+    assert.equal(await page.getByLabel('Size').inputValue(), 'S');
     await page.getByLabel('Size').selectOption('M');
     await page.getByLabel('Quantity').fill('2');
     await add.press('Enter');
@@ -177,9 +186,11 @@ async function verifyCartJourney(origin, browser, mock) {
     await page.reload({ waitUntil: 'networkidle' });
     assert.equal(await badge.innerText(), '');
     state.requests.length = 0;
+    await page.getByLabel('Gift wrap').selectOption({ label: 'Box (+$5.00)' });
     await add.click();
     await page.getByText('Added to cart.').waitFor();
     assert.deepEqual(calls(), ['POST /api/cart/items']);
+    assert.deepEqual(state.requests.find(r => r.method === 'POST').body.options, [{ id: 'Gift wrap', value: 'Box' }]);
     assert.equal(await badge.innerText(), '3');
 
     withSummary = true;
@@ -245,7 +256,46 @@ async function verifyCartJourney(origin, browser, mock) {
     await add.click();
     await page.getByText('Added to cart.').waitFor();
 
+    // The store accepts the add but the browser loses its reply. Only the read may be automatic.
+    await page.route(mock.origin + '/api/cart/items', async (route) => {
+      await route.fetch();
+      await route.abort('failed');
+    }, { times: 1 });
+    state.requests.length = 0;
+    await add.click();
+    await page.getByText('The add could not be confirmed.', { exact: false }).waitFor();
+    assert.deepEqual(calls(), ['POST /api/cart/items', 'GET /api/cart']);
+    assert.equal(await badge.innerText(), String(state.carts.get(session).item_quantity));
+    await add.click();
+    await page.getByText('Added to cart.').waitFor();
+    assert.deepEqual(calls(), ['POST /api/cart/items', 'GET /api/cart', 'POST /api/cart/items']);
+
+    state.failCatalog = true;
+    state.requests.length = 0;
+    await add.click();
+    await page.getByText('The cart could not be checked. Reload the page before adding again.').waitFor();
+    assert.deepEqual(calls(), ['POST /api/cart/items', 'GET /api/cart']);
+    state.failCatalog = false;
+    await page.reload({ waitUntil: 'networkidle' });
     const latest = state.carts.get(session);
+    // Stop a pending document navigation in Chromium, then retry from the same page.
+    latest.checkout_url = mock.origin + '/checkout/slow';
+    const releaseNavigation = Promise.withResolvers();
+    await page.route(latest.checkout_url, async (route) => {
+      await releaseNavigation.promise;
+      await route.abort('aborted').catch(() => {});
+    }, { times: 1 });
+    const slowRequest = page.waitForRequest(latest.checkout_url);
+    await checkout.evaluate(el => el.click());
+    try {
+      await slowRequest;
+      const cdp = await context.newCDPSession(page);
+      await cdp.send('Page.stopLoading');
+      await cdp.detach();
+    } finally { releaseNavigation.resolve(); }
+    await page.getByText('Checkout was canceled. You can try again.').waitFor();
+    assert.equal(await add.isEnabled(), true);
+    assert.equal(await checkout.isEnabled(), true);
     latest.checkout_url = page.url() + '#checkout';
     await checkout.click();
     await page.waitForURL(latest.checkout_url);
@@ -257,8 +307,45 @@ async function verifyCartJourney(origin, browser, mock) {
       await page.waitForFunction((n) => document.querySelector('[data-cart-count]').textContent === String(n), restored?.item_quantity ?? 0);
     }
     assert.deepEqual(calls(), ['GET /api/cart', 'GET /api/cart'], 'each persisted history return refreshes once');
+    await page.goto(origin + '/products/engraved', { waitUntil: 'networkidle' });
+    await page.getByText('This product requires Engraving that this form cannot collect.').waitFor();
+    assert.equal(await add.isEnabled(), false);
+    assert.equal(await checkout.isEnabled(), true);
+    await verifyDelayedHydration(context, origin, calls);
     assert.deepEqual(errors, []);
   } finally {
     await context.close();
   }
+}
+
+async function verifyDelayedHydration(context, origin, calls) {
+  await context.clearCookies();
+  const writer = await context.newPage();
+  await writer.goto(origin);
+  for (const before of [0, 1]) {
+    const reader = await context.newPage();
+    const released = Promise.withResolvers();
+    await reader.route(/\/_next\/.*\.js(?:\?|$)/, async (route) => {
+      await released.promise;
+      await route.continue();
+    });
+    try {
+      const html = await reader.goto(origin, { waitUntil: 'commit' });
+      assert.match(text(await html.text()), new RegExp(`Cart ${before} `));
+      await writer.getByRole('button', { name: 'Add to cart' }).click();
+      await writer.waitForFunction(n => document.querySelector('[data-cart-count]').textContent === String(n), before + 1);
+    } finally { released.resolve(); }
+    const reads = calls().filter(call => call === 'GET /api/cart').length;
+    await reader.waitForLoadState('networkidle');
+    assert.equal(await reader.locator('[data-cart-count]').innerText(), '');
+    assert.equal(calls().filter(call => call === 'GET /api/cart').length, reads, 'hydration never reads the full cart');
+    if (before === 0) {
+      // The first cart was created under a different credential from the document seed.
+      await reader.getByRole('button', { name: 'Add to cart' }).click();
+      await reader.getByText('The add could not be confirmed.', { exact: false }).waitFor();
+      assert.equal(await reader.locator('[data-cart-count]').innerText(), '1', 'the click reconciles the changed cart');
+    }
+    await reader.close();
+  }
+  await writer.close();
 }

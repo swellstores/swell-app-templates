@@ -16,15 +16,30 @@ export function SwellProvider({ config, initialCart, children }: Readonly<{
   const [client] = useState(() => createClient(config, { transport: { type: "swell-js-5" }, initialCart }));
   const [summary, setSummary] = useState<Snapshot>(initialCart?.cart);
 
+  // swell-js 5 records [time, nonce] under this key for cross-tab cart changes.
+  const apiUrl = config.url?.replace(/\/+$/, "") ?? `https://${config.storeId}.swell.store`;
+  const changeKey = "swell:cart-change:" + JSON.stringify([config.storeId, config.publicKey, apiUrl]);
+
   useEffect(() => {
     const current = () => setSummary(client.cart.getSummary());
     const unsubscribe = client.cart.subscribe(current);
-    if (client.cart.getSummary() !== undefined) current();
+    const snapshot = client.cart.getSummary();
+    if (snapshot !== undefined) {
+      setSummary(snapshot);
+    } else {
+      // The storage event may have arrived after the request started but before hydration.
+      try {
+        const saved = localStorage.getItem(changeKey);
+        if (saved && JSON.parse(saved)[0] >= performance.timeOrigin) setSummary(undefined);
+      } catch {
+        // Storage is optional. Subsequent cart observations still update the count.
+      }
+    }
     // The HTML count can still be visible on HTTP previews where the browser
     // cannot verify the seed. Retire that count when the document or cart changes.
     const invalidate = () => setSummary(undefined);
     const onStorage = (event: StorageEvent) => {
-      if (!event.key || event.key.startsWith("swell:cart-change:")) invalidate();
+      if (!event.key || event.key === changeKey) invalidate();
     };
     window.addEventListener("pagehide", invalidate);
     window.addEventListener("storage", onStorage);
@@ -33,7 +48,7 @@ export function SwellProvider({ config, initialCart, children }: Readonly<{
       window.removeEventListener("pagehide", invalidate);
       window.removeEventListener("storage", onStorage);
     };
-  }, [client]);
+  }, [client, changeKey]);
 
   return (
     <SwellContext.Provider value={client}>

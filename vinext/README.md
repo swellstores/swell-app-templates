@@ -54,7 +54,9 @@ updates across client navigation. With no summary the page shows “Cart” alon
 
 - **Catalog and checkout.** The home page and `app/products/[slug]/page.tsx` use
   lazy catalog reads. Their form sends the selected product, options and quantity
-  from that render. Checkout reads the current full cart on click and follows its
+  from that render. Optional extras start unselected. If an add loses its response,
+  the form reads the cart once so the shopper can check the count before retrying.
+  Checkout reads the current full cart on click and follows its
   `checkout_url`. Product links disable prefetch to keep unused product reads out
   of the catalog view.
 - **Storefront API:** use `getStorefront()` on the server or `useSwell()` in a

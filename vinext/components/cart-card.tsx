@@ -5,6 +5,11 @@ import Card from "@/components/card";
 import { useCartCount, useSwell } from "@/components/swell-provider";
 import type { cartProduct } from "@/lib/cart-product";
 
+// The TypeScript DOM library in this template predates window.navigation.
+type BrowserNavigation = {
+  navigate(url: string): { committed: Promise<unknown>; finished: Promise<unknown> };
+};
+
 const button = "mt-3 rounded-md border border-slate-300 bg-white px-4 py-2 font-medium hover:bg-slate-100 disabled:opacity-60";
 
 export default function CartCard({ product }: { product: ReturnType<typeof cartProduct> }) {
@@ -44,11 +49,14 @@ export default function CartCard({ product }: { product: ReturnType<typeof cartP
 
   async function addItem(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (busy.current || !product) return;
+    if (busy.current || !product || product.unavailable) return;
     const fields = new FormData(event.currentTarget);
     const quantity = Number(fields.get("quantity"));
     if (!Number.isSafeInteger(quantity) || quantity < 1) return;
-    const options = product.options.map(({ name }, i) => ({ name, value: String(fields.get(`option-${i}`)) }));
+    const options = product.options.flatMap(({ name }, i) => {
+      const value = fields.get(`option-${i}`);
+      return typeof value === "string" && value ? [{ name, value }] : [];
+    });
     busy.current = true;
     setPending(true);
     setMessage("");
@@ -58,7 +66,13 @@ export default function CartCard({ product }: { product: ReturnType<typeof cartP
         ? Object.values(result.errors).map((error) => error?.message).join(" ")
         : "Added to cart.");
     } catch {
-      setMessage("Check your cart before trying again.");
+      // The write may have reached the store. Read its result before offering another add.
+      try {
+        await cart.get();
+        setMessage("The add could not be confirmed. Check the updated cart count before adding again.");
+      } catch {
+        setMessage("The cart could not be checked. Reload the page before adding again.");
+      }
     } finally {
       busy.current = false;
       setPending(false);
@@ -70,7 +84,6 @@ export default function CartCard({ product }: { product: ReturnType<typeof cartP
     busy.current = true;
     setPending(true);
     setMessage("");
-    let navigating = false;
     const start = revision.current;
     try {
       const full = await cart.get();
@@ -91,16 +104,21 @@ export default function CartCard({ product }: { product: ReturnType<typeof cartP
         setMessage("Checkout is unavailable. Please try again.");
         return;
       }
-      window.location.assign(url.href);
       openedCheckout.current = true;
-      navigating = true;
-    } catch {
-      setMessage("Checkout could not be opened. Please try again.");
-    } finally {
-      if (!navigating) {
-        busy.current = false;
-        setPending(false);
+      const { navigation } = window as Window & { navigation?: BrowserNavigation };
+      if (navigation?.navigate) {
+        const { committed, finished } = navigation.navigate(url.href);
+        await Promise.all([committed, finished]);
+      } else {
+        window.location.assign(url.href);
       }
+    } catch (error) {
+      setMessage(error instanceof DOMException && error.name === "AbortError"
+        ? "Checkout was canceled. You can try again."
+        : "Checkout could not be opened. Please try again.");
+    } finally {
+      busy.current = false;
+      setPending(false);
     }
   }
 
@@ -110,13 +128,15 @@ export default function CartCard({ product }: { product: ReturnType<typeof cartP
       {product && (
         <form onSubmit={addItem} className="mt-3 grid gap-2">
           <p>{product.name}</p>
-          {product.options.map(({ name, values }, i) => (
-            <label key={name}>{name} <select className="rounded border" name={`option-${i}`}>
-              {values.map((value) => <option key={value}>{value}</option>)}
+          {product.options.map(({ name, required, values }, i) => (
+            <label key={name}>{name} <select className="rounded border" name={`option-${i}`} required={required}>
+              {!required && <option value="">None</option>}
+              {values.map((value) => <option key={value.name} value={value.name}>{value.label}</option>)}
             </select></label>
           ))}
           <label>Quantity <input className="w-16 rounded border px-1" name="quantity" type="number" min="1" step="1" defaultValue="1" required /></label>
-          <button className={button} disabled={pending} type="submit">Add to cart</button>
+          {product.unavailable && <p>{product.unavailable}</p>}
+          <button className={button} disabled={pending || Boolean(product.unavailable)} type="submit">Add to cart</button>
         </form>
       )}
       <button className={button} disabled={pending} onClick={checkout} type="button">Checkout</button>
