@@ -94,12 +94,18 @@ async function checkout(event: MouseEvent, status: HTMLElement) {
 cartButton.addEventListener("click", (event) => checkout(event, checkoutStatus));
 inlineCheckout?.addEventListener("click", (event) => checkout(event, formStatus!));
 
+// A fast response can unlock the form before the second click of a double click.
+const addButton = form?.querySelector<HTMLButtonElement>('[type="submit"]');
+addButton?.addEventListener("click", (event) => {
+  if (event.detail > 1) event.preventDefault();
+});
+
 form?.addEventListener("submit", async (event) => {
   event.preventDefault();
   if (busy) return;
   const status = formStatus!;
   const checkoutButton = inlineCheckout!;
-  const button = form.querySelector<HTMLButtonElement>('[type="submit"]')!;
+  const button = addButton!;
   const input = form.querySelector<HTMLInputElement>("[data-quantity]");
   if (button.disabled || !input?.validity.valid || !Number.isSafeInteger(input.valueAsNumber)) return;
   const quantity = input.valueAsNumber;
