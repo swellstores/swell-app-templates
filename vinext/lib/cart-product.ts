@@ -69,7 +69,7 @@ export function cartProduct(product: Product) {
   const increment = product.quantity_inc || 1;
   const minimum = Math.ceil((product.quantity_min || 1) / increment) * increment;
   return {
-    id: product.id, currency: product.currency, price: product.price, original: product.orig_price,
+    id: product.id, name: product.name, currency: product.currency, price: product.price, original: product.orig_price,
     soldOut: soldOut(product), unavailable: purchaseIssue(product), options, variants,
     minimum, increment,
   };

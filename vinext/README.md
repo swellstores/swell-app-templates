@@ -41,7 +41,8 @@ The code and this table are the starting points for extending the app:
 | Read the catalog on the server | `components/catalog-card.tsx` |
 | Add one catalog item | `components/cart-card.tsx` |
 | Show a product and buy a selected variant | `app/products/[slug]/page.tsx`, `components/product-form.tsx` |
-| Show the count and open hosted checkout | `components/cart-badge.tsx` |
+| Show the count and the last cart message | `components/cart-badge.tsx` |
+| Add items and open hosted checkout | `components/swell-provider.tsx` |
 | Recognize store users and read private Backend data | `components/store-user-card.tsx` |
 | Add a public endpoint or store-user-only POST | `app/app-api/hello/route.ts` |
 | Configure the browser's `swell-js` client | `app/layout.tsx`, `components/swell-provider.tsx` |
@@ -54,7 +55,10 @@ the verified cart seed to one provider. A storefront scaffold requests
 `storefront.context: "summary"`. The count starts in the HTML and follows cart
 updates across client navigation. With no summary the page shows “Cart” alone.
 
-- **Catalog and checkout.** The home page reads three products once. The middle card adds one named, available item or links to a product to choose its options. The product page reads the chosen item and displays its images, description, variant price and availability. Both pages use lazy catalog reads and turn off link prefetch. Optional extras start unselected. Both add buttons use `useAddToCart` to reconcile an uncertain write. The cart badge reads the full cart on click and follows its current `checkout_url`.
+The home page reads three products once. The middle card adds one item or links to its options. Both pages use lazy catalog reads and turn off link prefetch.
+
+Use `const { count, pending, message, addItem, checkout } = useCart()` from `components/swell-provider.tsx` in a client component. Call `addItem(product)` for one unit or `addItem(product, quantity, options)` for a selection. Disable the controls while `pending` is true. Keep `count` and `message` visible when replacing the demo cards. An add can finish with a refusal or a lost reply. The provider checks the cart once after a lost reply and leaves any retry to the shopper. On click, `checkout()` reads the current cart and opens its `checkout_url`.
+
 - **Storefront API:** use `getStorefront()` on the server or `useSwell()` in a
   client component for products, cart, account and checkout. They share the
   visitor's session cookie. Prefer browser effects and event handlers for cart

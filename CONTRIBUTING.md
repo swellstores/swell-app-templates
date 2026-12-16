@@ -28,6 +28,8 @@ The checks copy the template to an isolated directory, install its lockfile, sim
 
 ### Storefront cart checks
 
+Set `PLAYWRIGHT_FIREFOX_EXECUTABLE` to a Playwright Firefox executable to repeat the cart navigation checks in Firefox. Stop during a slow checkout can leave navigation unfinished in this browser.
+
 Run `npm run verify -- astro vinext react` with the built CLI. Astro, Vinext and React use the published `swell-js` and `@swell/apps-sdk` packages. The gateway must support lazy catalog reads and signed cart observations. The CLI reads `swell.storefront.context` from compatible frontend manifests to opt storefronts into the cart summary.
 
 `scripts/cart-checks.mjs` exercises Vinext and React + Vite with the same signed storefront fixture. It checks variant pricing, extras, quantity rules, missing combinations, uncertain writes, cross-tab changes and hosted checkout. Vinext receives the initial cart in the HTML. React + Vite receives it from `/app-api/config`. Count these gateway observations separately from browser API requests.
