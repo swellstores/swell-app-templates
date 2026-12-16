@@ -331,6 +331,35 @@ export async function verifyAstroTemplate(origin, asset, browser, mock) {
   await button.click();
   await page.getByText('Added to cart.').waitFor();
   assert.equal(await page.locator('.count').innerText(), '5');
+
+  // Stop a pending checkout without leaving the document. Both checkout buttons
+  // and Add must still work, and a retry must use the current cart.
+  state.requests.length = 0;
+  const slowUrl = `${mock.origin}/checkout/slow`;
+  state.carts.get(session).checkout_url = slowUrl;
+  for (const trigger of [inline, page.locator('.cart')]) {
+    const pending = Promise.withResolvers();
+    await page.route(slowUrl, async (route) => {
+      await pending.promise;
+      await route.abort('aborted').catch(() => {});
+    }, { times: 1 });
+    const started = page.waitForRequest(slowUrl, { timeout: 5000 });
+    await trigger.evaluate((el) => el.click());
+    try {
+      await started;
+      const cdp = await context.newCDPSession(page);
+      await cdp.send('Page.stopLoading');
+      await cdp.detach();
+    } finally { pending.resolve(); }
+    assert.equal(page.url(), `${origin}/products/tee`);
+    assert.equal(await page.getByText('Opening checkout…').count(), 0);
+  }
+  await button.click();
+  await page.getByText('Added to cart.').waitFor();
+  assert.equal(await page.locator('.count').innerText(), '6');
+  await inline.click();
+  await page.waitForURL(state.carts.get(session).checkout_url);
+  assert.deepEqual(calls(), ['GET /api/cart', 'GET /api/cart', 'POST /api/cart/items', 'GET /api/cart']);
   assert.deepEqual(errors, []);
   await context.close();
 }
