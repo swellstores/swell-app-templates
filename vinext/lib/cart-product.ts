@@ -5,9 +5,7 @@ export function productUrl(slug: string) {
 }
 
 function soldOut(product: Product, variant?: Variant) {
-  // The Storefront API also returns stock_status for variants in swell-js 5.x.
-  const offer = variant as (Variant & Pick<Product, "stock_status">) | undefined;
-  return (offer?.stock_status ?? product.stock_status) === "out_of_stock" && !product.stock_purchasable;
+  return (variant?.stock_status ?? product.stock_status) === "out_of_stock" && !product.stock_purchasable;
 }
 
 function canSelect(option: NonNullable<Product["options"]>[number]) {
@@ -16,6 +14,8 @@ function canSelect(option: NonNullable<Product["options"]>[number]) {
 }
 
 function purchaseIssue(product: Product) {
+  // Pricing returns null when this shopper has no eligible offer. Zero is a valid price.
+  if (product.price === null) return "This product is unavailable for purchase.";
   if (product.discontinued || product.stock_status === "discontinued") return "This product has been discontinued.";
   const purchase = product.purchase_options ?? {};
   const { standard, subscription } = purchase;

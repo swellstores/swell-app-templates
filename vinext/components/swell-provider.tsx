@@ -12,6 +12,7 @@ const CartActivity = createContext<{
   count?: number;
   confirmedAdds: number;
   confirmAdd: () => void;
+  clearCount: () => void;
   pending: boolean;
   lastAction?: Action;
   run: (kind: Action, action: () => Promise<void>) => Promise<void>;
@@ -94,7 +95,9 @@ export function SwellProvider({ config, initialCart, children }: Readonly<{
   const count = summary === undefined ? undefined : summary?.item_quantity ?? 0;
   return (
     <SwellContext.Provider value={client}>
-      <CartActivity.Provider value={{ count, confirmedAdds, confirmAdd, pending, lastAction, run }}>{children}</CartActivity.Provider>
+      <CartActivity.Provider value={{ count, confirmedAdds, confirmAdd, clearCount: () => setSummary(undefined), pending, lastAction, run }}>
+        {children}
+      </CartActivity.Provider>
     </SwellContext.Provider>
   );
 }

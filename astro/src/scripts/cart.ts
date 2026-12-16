@@ -7,6 +7,7 @@ const checkoutStatus = document.querySelector<HTMLElement>(".checkout-status")!;
 const form = document.querySelector<HTMLFormElement>(".buy");
 const inlineCheckout = form?.querySelector<HTMLButtonElement>(".checkout");
 const formStatus = form?.querySelector<HTMLElement>(".status");
+const reloadMessage = "The cart could not be checked. Reload the page before adding again.";
 const config: StorefrontConfig | undefined = document.body.dataset.swell ? JSON.parse(document.body.dataset.swell) : undefined;
 const seed: StorefrontCartSeed | undefined = cartButton.dataset.seed ? JSON.parse(cartButton.dataset.seed) : undefined;
 let client: Promise<StorefrontClient> | undefined;
@@ -43,6 +44,7 @@ function invalidate() {
   checkoutStatus.textContent = "";
   if (inlineCheckout) inlineCheckout.hidden = true;
   if (form?.dataset.state === "added" && formStatus) formStatus.textContent = "";
+  if (form?.dataset.state === "unconfirmed" && formStatus) formStatus.textContent = reloadMessage;
 }
 window.addEventListener("storage", (event) => {
   if (!event.key || event.key.startsWith("swell:cart-change:")) invalidate();
@@ -112,7 +114,6 @@ form?.addEventListener("submit", async (event) => {
   const options = [...new FormData(form)].map(([name, value]) => ({ name, value: String(value) }));
   // Keep the selection shown on the page in sync with the item being added.
   const inputs = form.querySelectorAll<HTMLInputElement>("input:enabled");
-  const reloadMessage = "The cart could not be checked. Reload the page before adding again.";
   beginAction();
   inputs.forEach((field) => { field.disabled = true; });
   form.dataset.state = "pending";
@@ -131,8 +132,10 @@ form?.addEventListener("submit", async (event) => {
     // A lost or incomplete reply can hide a successful add. Refresh the count once, never retry the write.
     const summary = cart.getSummary();
     if (!result || !summary?.item_quantity || result.id !== summary.id || result.item_quantity !== summary.item_quantity) {
+      // On HTTP the count from the HTML can still be visible with no SDK snapshot.
+      count.textContent = "";
       await cart.get();
-      form.dataset.state = "refused";
+      form.dataset.state = "unconfirmed";
       status.textContent = cart.getSummary() === undefined
         ? reloadMessage
         : "The add could not be confirmed. Check the updated cart count before adding again.";
