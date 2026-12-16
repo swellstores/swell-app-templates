@@ -1,112 +1,125 @@
 import { useEffect, useState } from 'react'
-import type { PublicConfig } from 'swell-js'
 import reactLogo from './assets/react.svg'
 import viteLogo from './assets/vite.svg'
-import CartCard from './components/cart-card'
-import CatalogCard from './components/catalog-card'
+import CatalogAndCart from './components/catalog-card'
+import ProductPage from './components/product-page'
 import StoreUserCard from './components/store-user-card'
 import SwellProvider from './components/swell-provider'
+import { connect, Navigate, useLoadOnce } from './swell'
 import './App.css'
 
 function App() {
-  // The public config for swell-js, from the Worker: undefined while loading,
-  // null when the app was opened without Swell.
-  const [config, setConfig] = useState<PublicConfig | null>()
-  const [error, setError] = useState('')
+  const connection = useLoadOnce(connect)
+  const [path, setPath] = useState(location.pathname)
 
   useEffect(() => {
-    fetch('/app-api/config')
-      .then(async (response) => {
-        // An answer from in front of the Worker may not be JSON or carry a message.
-        const body = await response.json().catch(() => undefined)
-        if (!response.ok || body === undefined) {
-          throw new Error(typeof body?.error === 'string' ? body.error : `/app-api/config gave an unexpected answer (status ${response.status}).`)
-        }
-        setConfig(body)
-      })
-      .catch((error: Error) => setError(error.message))
+    const onBack = () => setPath(location.pathname)
+    window.addEventListener('popstate', onBack)
+    return () => window.removeEventListener('popstate', onBack)
   }, [])
 
+  function navigate(href: string) {
+    history.pushState(null, '', href)
+    setPath(location.pathname)
+    window.scrollTo(0, 0)
+    document.querySelector('main')?.focus({ preventScroll: true })
+  }
+
+  if (!connection)
+    return (
+      <main>
+        <p role="status">Connecting to Swell…</p>
+      </main>
+    )
+  const store = 'data' in connection ? connection.data : null
+  const product = /^\/products\/([^/]+)\/?$/.exec(path)
+
   return (
-    <>
-      <section id="center">
-        <p className="eyebrow">Swell app · React</p>
-        {config ? (
-          <div>
+    <main tabIndex={-1}>
+      {store ? (
+        <SwellProvider connection={store}>
+          <Navigate.Provider value={navigate}>
+            {product ? (
+              <ProductPage key={path} slug={product[1]} />
+            ) : (
+              <Home
+                storeId={store.config.storeId}
+                storefront={Boolean(store.config.headers?.['Swell-Storefront-Id'])}
+              />
+            )}
+          </Navigate.Provider>
+        </SwellProvider>
+      ) : (
+        <Home failed={'failed' in connection} />
+      )}
+    </main>
+  )
+}
+
+function Home({ storeId, storefront, failed }: { storeId?: string; storefront?: boolean; failed?: boolean }) {
+  return (
+    <div className="home">
+      <title>Swell app · React + Vite</title>
+      <header className="intro">
+        <p className="eyebrow">Swell app · React + Vite</p>
+        {storeId ? (
+          <>
             <h1>Your Swell app is connected.</h1>
             <p>
-              Live data from store <code>{config.storeId}</code>. Each card shows something the app already does and
-              names the file to copy from.
+              Live data from store <code>{storeId}</code>. Try each example and open the file below it to see how it
+              works.
             </p>
-          </div>
-        ) : config === null ? (
-          <div>
+          </>
+        ) : failed ? (
+          <>
+            <h1>The connection to Swell failed.</h1>
+            <p>Check that your preview is running, then try again.</p>
+            <button type="button" className="primary" onClick={() => location.reload()}>
+              Try again
+            </button>
+          </>
+        ) : (
+          <>
             <h1>Not connected to a store.</h1>
             <p>
-              This page was opened without Swell, so it has no store to talk to. Run the command below from the app
-              folder, one level above <code>frontend</code>, and open the address it prints.
+              Run this command from the app folder, one level above <code>frontend</code>, and open the address it
+              prints.
             </p>
-          </div>
-        ) : error ? (
-          <div>
-            <h1>The connection to Swell failed.</h1>
-            <p>{error}</p>
-          </div>
-        ) : (
-          <p>Connecting to Swell…</p>
+            <code className="command">swell app dev</code>
+          </>
         )}
+      </header>
 
-        {config && (
-          <SwellProvider config={config}>
-            <ul className="cards">
-              <CatalogCard />
-              <CartCard />
-              <StoreUserCard />
-            </ul>
-          </SwellProvider>
-        )}
-        {config === null && <code className="command">swell app dev</code>}
-
-        {config && (
+      {storeId && (
+        <>
+          <div className="cards">
+            <CatalogAndCart />
+            <StoreUserCard storefront={storefront} />
+          </div>
           <p className="hint">
             Start in <code>src/App.tsx</code>. Preview with <code>swell app dev</code> and deploy with{' '}
-            <code>swell app push</code>, both from the app folder.
+            <code>swell app push</code> from the app folder.
           </p>
-        )}
-      </section>
+        </>
+      )}
 
-      <div className="ticks"></div>
-
-      <section id="next-steps">
-        <div id="docs">
-          <ul>
-            <li>
-              <a href="https://developers.swell.is" target="_blank">
-                Swell docs
-              </a>
-            </li>
-            <li>
-              <a href="https://vite.dev/" target="_blank">
-                <img className="logo" src={viteLogo} alt="" />
-                Vite
-              </a>
-            </li>
-            <li>
-              <a href="https://react.dev/" target="_blank">
-                <img className="button-icon" src={reactLogo} alt="" />
-                React
-              </a>
-            </li>
-            <li>
-              {/* Opens in a new tab: the Swell dashboard shows this app in a frame. */}
-              <a href="/app-api/hello" target="_blank">
-                API route <code>/app-api/hello</code>
-              </a>
-            </li>
-          </ul>
-        </div>
-      </section>
-    </>
+      <nav className="resources" aria-label="Developer resources">
+        <a href="https://developers.swell.is" target="_blank" rel="noreferrer">
+          Swell docs <span aria-hidden="true">↗</span>
+        </a>
+        <a href="https://react.dev/" target="_blank" rel="noreferrer">
+          <img src={reactLogo} alt="" />
+          React
+        </a>
+        <a href="https://vite.dev/" target="_blank" rel="noreferrer">
+          <img src={viteLogo} alt="" />
+          Vite
+        </a>
+        <a href="/app-api/hello" target="_blank" rel="noreferrer">
+          API route <code>/app-api/hello</code>
+        </a>
+      </nav>
+    </div>
   )
 }
 

@@ -1,4 +1,4 @@
-import { getStorefrontConfig, requireStoreUser, SwellBackendAPI, SwellError } from '@swell/apps-sdk'
+import { getStorefrontCartSeed, getStorefrontConfig, requireStoreUser, SwellBackendAPI, SwellError } from '@swell/apps-sdk'
 import { getSwellContext, json, requireContext } from './swell.ts'
 
 type Handler = (request: Request, params: Record<string, string | undefined>) => Response | Promise<Response>
@@ -14,11 +14,11 @@ const routes: [method: string, pathname: string, handler: Handler][] = [
 ]
 const patterns = routes.map(([method, pathname, handler]) => ({ method, handler, pattern: new URLPattern({ pathname }) }))
 
-// Only this public projection of the context goes to the browser, for swell-js.
+// Keep the verified shopper observation separate from the public client config.
 // null means the app was opened without Swell.
 async function getConfig(request: Request) {
   const context = await getSwellContext(request)
-  return json(context && getStorefrontConfig(context))
+  return json(context && { config: getStorefrontConfig(context), initialCart: getStorefrontCartSeed(context) })
 }
 
 // Identity comes from Swell's request context. The optional Backend read uses the

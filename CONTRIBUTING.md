@@ -24,21 +24,24 @@ npm run verify
 
 This checks `react`, `vinext`, `astro` and `react-storefront`. To select one, pass its directory name, for example `npm run verify -- react-storefront`. React, Vinext and Astro use npm lockfiles; the storefront uses its Bun lockfile. Astro 7 needs Node `>=22.23.4`, above the other templates' minimum.
 
-The checks copy the template to an isolated directory, install its lockfile, simulate C3 configuration changes, run the finalizer, check types and the available lint/tests scripts, build, and exercise the local Worker and browser. Vinext has no lint or test script; its checks are typechecking, building, package capture and the local Worker and browser. React runs its `check` script (lint, typecheck and build) and has no test script. For React and Vinext, capture checks the shipped template: cache off and only `ASSETS`, no local variables file, and for Vinext the retained SSR modules. Their runtime checks share one mock platform (`scripts/mock-platform.mjs`) and use a local signing key and JWKS service with signature verification enabled, plus mock Storefront and Backend APIs. They cover no context, first and returning visitor sessions, a visitor on a storefront, a store user with and without permission to read the user, a failing name lookup, a failing Storefront API, invalid signatures, expired context, concurrent store isolation, and the shipped store-user-only POST. The React scenario runs the same cases through its Worker endpoints and in Chromium, where the catalog and cart are read with `swell-js`. Foreign-origin writes are represented by the visitor context the platform supplies; these checks do not test the proxy's origin enforcement. Chromium adds an item through `swell-js`, reloads, and checks that the same session is used afterwards: by the server render in Vinext, by the browser in React. Generated packages and the result summary are written under `.verification/`. Capture requires a built sibling `swell-cli` checkout; set `SWELL_CLI_PACKAGE_MODULE` to the absolute path of another built CLI's `dist/lib/apps/frontend-package.js` to use it instead. Astro runs its `check` script (types, `astro check` and build) and has no lint or test script. Its runtime checks (`scripts/astro-checks.mjs`) give the mock platform a catalog with one product of each kind the template tells apart, and cover: no context on any address, one storefront read for a home view and for a product page, prices in each product's currency, sale and sold-out, paging and the page past the end, the empty store in test and in live, what a page cannot sell, not found, a forged, malformed and expired context, concurrent store isolation, and the session cookie both when the platform answers a first read with a session and when it does not. In Chromium a shopper who only looks makes no Storefront API request from the browser, gets no cookie and requests nothing from another host; then a variant's own price and stock, the add through `swell-js` with the chosen options, the link to hosted checkout, the same session after a reload, and a refusal by the store. Platform responses are mocked. These checks do not establish real Swell session, tunnel or managed deployment behavior. The GitHub Actions workflow runs the same checks using the public npm package `@swell/cli@2.9.21` for capture. It requires no private repository credentials or temporary source branch. Astro is not in the workflow's matrix yet: no published CLI captures an Astro package. Add `astro` to the matrix, on Node `22.23.4` and the current LTS, with the first CLI release that does. Local verification can continue to use the built sibling checkout; qualify a new published CLI version before changing the CI pin.
+The checks copy the template to an isolated directory, install its lockfile, simulate C3 configuration changes, run the finalizer, check types and the available lint/tests scripts, build, and exercise the local Worker and browser. Vinext has no lint or test script; its checks are typechecking, building, package capture and the local Worker and browser. React runs its `check` script (lint, typecheck and build) and has no test script. For React and Vinext, capture checks the shipped template: cache off and only `ASSETS`, no local variables file, and for Vinext the retained SSR modules. Their runtime checks share one mock platform (`scripts/mock-platform.mjs`) and use a local signing key and JWKS service with signature verification enabled, plus mock Storefront and Backend APIs. They cover no context, first and returning visitor sessions, a visitor on a storefront, a store user with and without permission to read the user, a failing name lookup, a failing Storefront API, invalid signatures, expired context, concurrent store isolation, and the shipped store-user-only POST. The React scenario runs the same cases through its Worker endpoints and in Chromium, where the catalog and cart are read with `swell-js`. Foreign-origin writes are represented by the visitor context the platform supplies; these checks do not test the proxy's origin enforcement. Chromium adds an item through `swell-js`, reloads, and checks that the same session is used afterwards: by the server render in Vinext, by the browser in React. Generated packages and the result summary are written under `.verification/`. Capture requires a built sibling `swell-cli` checkout; set `SWELL_CLI_PACKAGE_MODULE` to the absolute path of another built CLI's `dist/lib/apps/frontend-package.js` to use it instead. Astro runs its `check` script (types, `astro check` and build) and has no lint or test script. Its runtime checks (`scripts/astro-checks.mjs`) give the mock platform a catalog with one product of each kind the template tells apart, and cover: no context on any address, one storefront read for a home view and for a product page, prices in each product's currency, sale and sold-out, paging and the page past the end, the empty store in test and in live, what a page cannot sell, not found, a forged, malformed and expired context, concurrent store isolation, and the session cookie both when the platform answers a first read with a session and when it does not. In Chromium a shopper who only looks makes no Storefront API request from the browser, gets no cookie and requests nothing from another host; then a variant's own price and stock, the add through `swell-js` with the chosen options, the link to hosted checkout, the same session after a reload, and a refusal by the store. Platform responses are mocked. These checks do not establish real Swell session, tunnel or managed deployment behavior. The GitHub Actions workflow runs the same checks using the public npm package `@swell/cli@2.9.21` for capture. It requires no private repository credentials or temporary source branch. Astro is outside the current workflow matrix. CLI 2.9.57 passed local Astro capture with the SDK packs. Add `astro` to the matrix, on Node `22.23.4` and the current LTS, once the required SDKs are available. Local verification can continue to use the built sibling checkout; qualify a new published CLI version before changing the CI pin.
 
-### Qualifying the local Astro and Vinext cart changes
+### Qualifying the local Astro, Vinext and React cart changes
 
-This branch uses packed `swell-js` (`154e8e6`) and `@swell/apps-sdk` (`a23b7bf`) until their storefront APIs are published. Build those revisions with their repository build commands. From the templates checkout, stage the packages for `npm ci`, local CLI scaffolding and `npm run verify -- astro vinext`.
+This branch uses packed `swell-js` (`154e8e6`) and `@swell/apps-sdk` (`a23b7bf`) until their storefront APIs are published. Build those revisions with their repository build commands. From the templates checkout, stage the packages for `npm ci`, local CLI scaffolding and `npm run verify -- astro vinext react`.
 
 ```sh
-mkdir -p astro/local-sdk vinext/local-sdk
+mkdir -p astro/local-sdk vinext/local-sdk react/local-sdk
 pack_dir="$PWD/astro/local-sdk"
 (cd "$SWELL_JS_WORKTREE" && npm pack --ignore-scripts --pack-destination "$pack_dir")
 (cd "$APPS_SDK_WORKTREE" && npm pack --ignore-scripts --pack-destination "$pack_dir")
 cp astro/local-sdk/*.tgz vinext/local-sdk/
+cp astro/local-sdk/*.tgz react/local-sdk/
 ```
 
-Set `SWELL_JS_WORKTREE` and `APPS_SDK_WORKTREE` to those built checkouts. The lockfile checks the packed bytes. Replace the two file dependencies with their qualified release versions and sync the finalizer before publishing the template. Both scaffolds need the gateway’s lazy catalog reads and cart observation support. Vinext declares its use of the summary in `package.json` so the CLI can recognize a compatible scaffold.
+Set `SWELL_JS_WORKTREE` and `APPS_SDK_WORKTREE` to those built checkouts. The lockfile checks the packed bytes. Replace the two file dependencies with their qualified release versions and sync the finalizer before publishing the template. All three scaffolds need the gateway’s lazy catalog reads and cart observation support. Vinext and React declare summary support in `package.json` so the CLI can opt in compatible storefronts. Dashboard apps keep their existing settings.
+
+`scripts/cart-checks.mjs` exercises Vinext and React + Vite with the same signed storefront fixture. It checks variant pricing, extras, quantity rules, missing combinations, uncertain writes, cross-tab changes and hosted checkout. Vinext receives the initial cart in the HTML. React + Vite receives it from `/app-api/config`. Count these gateway observations separately from browser API requests.
 
 ## Deviations from the Vinext 1.4.5 scaffold
 
@@ -195,7 +198,7 @@ files; only dependency ranges moved. The complete changes to the generated tree 
 - `public/_headers`: immutable caching for hashed `/assets/*`.
 - `scripts/prepare-managed.mjs` and its two byte-for-byte snapshots restore the
   managed settings after C3 rewrites them, then delete themselves.
-- `.gitignore`: upstream's.
+- `.gitignore` also excludes local SDK archives during qualification.
 - `.dev.vars`: names the header-signature verification switch, left enabled.
   Tracked in this repository although `.gitignore` covers it, as in Vinext.
   Managed package capture verifies that the file is excluded from deployment.
@@ -203,7 +206,7 @@ files; only dependency ranges moved. The complete changes to the generated tree 
 - Removed: upstream's README, the hero image and Cloudflare logo, and the social
   links section with its styles.
 
-`src/main.tsx`, `src/index.css`, the TypeScript configs, `.oxlintrc.json` and the
+`src/main.tsx`, the TypeScript configs, `.oxlintrc.json` and the
 files under `public/` other than `_headers` are upstream's, unchanged.
 
 ## React: the Swell layer
@@ -214,16 +217,11 @@ it minimal: one way to do each thing.
 - `package.json`: `@swell/apps-sdk` and `swell-js`, pinned.
 - `worker/swell.ts`: reads and verifies Swell's context from the request.
   `worker/index.ts` replaces upstream's `/api/` example with a small route list
-  under `/app-api`: the public config for `swell-js`, the store user check with a
+  under `/app-api`, including public config and an optional cart observation, the store user check with a
   Backend API read, and the example endpoint with a store-user-only POST.
-- `src/swell.ts` and `src/components/`: `useSwell()` and the `swell-js` provider,
-  three cards, one pattern per file (browser catalog read, browser cart, store
-  user check through the Worker), plus the card shell and `SwellImage`.
-- `src/App.tsx` keeps upstream's page structure and replaces its two demo buttons
-  with the three pattern cards, adds "connecting", "not connected" and "failed"
-  states, and puts the Swell docs and the "API route" link among upstream's
-  documentation links. `src/App.css` is upstream's, less the removed sections,
-  plus the card styles on upstream's variables.
+- `src/swell.ts` and `src/components/swell-provider.tsx` create one browser client, subscribe to its cart count and serialize add and checkout actions across both views.
+- `src/App.tsx` handles connection states, developer links and navigation between the three example cards and `/products/:slug`. The catalog and quick add share a single browser read. Storefront pages skip the dashboard user lookup.
+- `src/components/product-page.tsx` shows product images, a description with restricted markup, options, price and the quantity form. `src/cart-product.ts` checks what the form can sell. `src/App.css` and `src/index.css` cover narrow screens, keyboard focus and light and dark themes.
 - The code and `README.md` guide the app developer and coding agent. No
   `AGENTS.md` is shipped.
 
