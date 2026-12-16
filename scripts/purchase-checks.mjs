@@ -22,6 +22,10 @@ export async function verifyPurchaseOptions(origin, page, state) {
   const product = { id: 'one', name: 'Coffee', slug: 'coffee', price: 12, currency: 'USD' };
   for (const [properties, reason] of [
     [{ price: null, purchase_options: {} }, /unavailable for purchase/],
+    // Pricing may still return the option surcharge when the shopper has no offer.
+    [{ price: null, purchase_options: {},
+      options: [{ name: 'Size', variant: true, values: [{ id: 'm', name: 'M', price: 5 }] }],
+      variants: { results: [{ option_value_ids: ['m'], price: 5 }] } }, /unavailable for purchase/],
     [{ purchase_options: { subscription } }, /sold by subscription/i],
     [{ delivery: 'subscription', purchase_options: {} }, /sold by subscription/i],
     [{ purchase_options: { standard: { active: false } } }, /unavailable for a one-time purchase/],
@@ -31,7 +35,7 @@ export async function verifyPurchaseOptions(origin, page, state) {
     await page.goto(origin + '/products/coffee');
     await page.getByText(reason).waitFor();
     assert(await page.getByRole('button', { name: 'Not available' }).isDisabled());
-    if (properties.price === null) assert.equal(await page.getByText('$0.00').count(), 0);
+    if (properties.price === null) assert.equal(await page.getByText(/\$\d/).count(), 0);
   }
   for (const properties of [
     { purchase_options: { standard: { price: 12 }, subscription } },
@@ -45,6 +49,37 @@ export async function verifyPurchaseOptions(origin, page, state) {
   }
   await verifyDoubleClick(page, state, product.id);
   await verifyLostReply(page, state);
+  await verifyCheckoutReads(page);
+}
+
+async function verifyCheckoutReads(page) {
+  await page.reload({ waitUntil: 'networkidle' });
+  const checkout = page.locator('.cart, .cart-badge');
+  const start = page.url();
+  for (const partial of [{ items: undefined }, { item_quantity: undefined }, { items: [] }, { item_quantity: 0 }]) {
+    await page.route('**/api/cart', async route => {
+      const response = await route.fetch();
+      await route.fulfill({ response, json: { ...await response.json(), ...partial } });
+    }, { times: 1 });
+    await Promise.all([page.waitForResponse('**/api/cart'), checkout.click()]);
+    await page.getByText('The cart could not be loaded. Please try again.').waitFor({ timeout: 5000 });
+    assert.equal(page.url(), start);
+  }
+
+  // A cookie can change without a storage event after the server read the old cart.
+  const context = page.context();
+  const session = (await context.cookies()).find(cookie => cookie.name === 'swell-session');
+  assert(session);
+  await page.route('**/api/cart', async route => {
+    const response = await route.fetch();
+    await context.addCookies([{ ...session, value: 'another-shopper' }]);
+    await route.fulfill({ response });
+  }, { times: 1 });
+  try {
+    await checkout.click();
+    await page.getByText('Your cart changed. Try checkout again.').waitFor({ timeout: 5000 });
+    assert.equal(page.url(), start);
+  } finally { await context.addCookies([session]); }
 }
 
 // Without Web Crypto the initial count comes from the Worker. A failed

@@ -29,7 +29,7 @@ const minimum = Math.ceil((product.quantity_min || 1) / increment) * increment;
     <a class="crumb" href="/">All products</a>
     {/* A name over 40 characters sets a step smaller, so it stays a title and not a paragraph */}
     <h1 class:list={["title", { long: (product.name?.length ?? 0) > 40 }]}>{product.name}</h1>
-    {missing ? <p class="price" hidden /> : <Price of={variant ?? product} currency={product.currency} />}
+    {product.price === null || missing ? <p class="price" hidden /> : <Price of={variant ?? product} currency={product.currency} />}
 
     {/* src/scripts/cart.ts adds the item in the browser and sets data-state: idle, pending, added, refused, unconfirmed.
         Without the script the form does nothing, so it has no action to post to. */}
