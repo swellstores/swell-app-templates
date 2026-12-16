@@ -12,7 +12,15 @@ const seed: StorefrontCartSeed | undefined = cartButton.dataset.seed ? JSON.pars
 let client: Promise<StorefrontClient> | undefined;
 let revision = 0;
 let busy = false;
-let navigating = false;
+let checkoutStarted = false;
+
+// Stop can leave this document open without firing pageshow or rejecting a
+// navigation promise. A new cart action supersedes any pending checkout.
+function beginAction() {
+  if (checkoutStarted) window.stop();
+  checkoutStarted = false;
+  busy = true;
+}
 
 function swell() {
   return client ??= import("swell-js/storefront").then(({ createClient }) => {
@@ -43,7 +51,7 @@ window.addEventListener("pagehide", invalidate);
 
 async function restoreAfterCheckout(event: PageTransitionEvent) {
   if (!event.persisted) return;
-  navigating = false;
+  checkoutStarted = false;
   try {
     await (await swell()).cart.get();
   } catch {
@@ -52,9 +60,9 @@ async function restoreAfterCheckout(event: PageTransitionEvent) {
 }
 
 cartButton.disabled = !config;
-async function checkout(status: HTMLElement) {
-  if (busy || navigating) return;
-  busy = true;
+async function checkout(event: MouseEvent, status: HTMLElement) {
+  if (busy || (checkoutStarted && event.detail > 1)) return;
+  beginAction();
   const start = revision;
   status.textContent = "Opening checkout…";
   try {
@@ -72,8 +80,9 @@ async function checkout(status: HTMLElement) {
       status.textContent = "Checkout is unavailable. Please try again.";
       return;
     }
+    status.textContent = "";
     window.location.assign(url.href);
-    navigating = true;
+    checkoutStarted = true;
     // Browser Forward can revisit checkout without another click on this document.
     window.addEventListener("pageshow", restoreAfterCheckout);
   } catch {
@@ -82,19 +91,19 @@ async function checkout(status: HTMLElement) {
     busy = false;
   }
 }
-cartButton.addEventListener("click", () => checkout(checkoutStatus));
-inlineCheckout?.addEventListener("click", () => checkout(formStatus!));
+cartButton.addEventListener("click", (event) => checkout(event, checkoutStatus));
+inlineCheckout?.addEventListener("click", (event) => checkout(event, formStatus!));
 
 form?.addEventListener("submit", async (event) => {
   event.preventDefault();
-  if (busy || navigating) return;
+  if (busy) return;
   const status = formStatus!;
   const checkoutButton = inlineCheckout!;
   const button = form.querySelector<HTMLButtonElement>('[type="submit"]')!;
   const quantity = form.querySelector<HTMLInputElement>("[data-quantity]")?.valueAsNumber;
   if (button.disabled || !Number.isSafeInteger(quantity) || !quantity || quantity < 1) return;
   const options = [...new FormData(form)].map(([name, value]) => ({ name, value: String(value) }));
-  busy = true;
+  beginAction();
   form.dataset.state = "pending";
   button.textContent = "Adding…";
   checkoutButton.hidden = true;
