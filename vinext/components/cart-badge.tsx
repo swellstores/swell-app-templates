@@ -39,7 +39,10 @@ export default function CartBadge({ showsEmptyCart = false }: { showsEmptyCart?:
     };
     const invalidate = () => { revision.current++; };
     const onStorage = (event: StorageEvent) => {
-      if (!event.key || event.key.startsWith("swell:cart-change:")) invalidate();
+      if (!event.key || event.key.startsWith("swell:cart-change:")) {
+        invalidate();
+        setMessage("");
+      }
     };
     window.addEventListener("pagehide", invalidate);
     window.addEventListener("storage", onStorage);

@@ -19,7 +19,9 @@ export default function CartCard({ item }: { item?: DemoItem }) {
           {item.choicesUrl ? (
             <Link className="demo-link" prefetch={false} href={item.choicesUrl}>Choose options →</Link>
           ) : (
-            <button className="demo-add" type="button" disabled={pending} onClick={() => addItem({ product_id: item.id, quantity: 1 })}>
+            <button className="demo-add" type="button" disabled={pending} onClick={(event) => {
+              if (event.detail <= 1) void addItem({ product_id: item.id, quantity: 1 });
+            }}>
               Add to cart
             </button>
           )}

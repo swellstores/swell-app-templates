@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { verifyPurchaseOptions, verifyQuickAdd } from './purchase-checks.mjs';
 
 // Every tag becomes a space, so an emphasized word is followed by one: "a visitor ."
 export function text(html) {
@@ -331,6 +332,8 @@ export async function verifyCartJourney(origin, browser, mock, template, hydrati
     await waitForCount(page, 6);
     assert.deepEqual(calls(), ['POST /api/cart/items']);
     assert.equal(state.requests.find(r => r.method === 'POST').body.quantity, 6);
+    await verifyPurchaseOptions(origin, page, state);
+    await verifyQuickAdd(origin, page, state);
     assert.deepEqual(errors, []);
   } finally {
     await context.close();
