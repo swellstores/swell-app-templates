@@ -97,7 +97,7 @@ and their coding agent. Keep it minimal: one way to do each thing.
   shell, the `swell-js` provider and `SwellImage`.
 - `app/layout.tsx` passes the public config and the verified cart seed to the provider. `app/page.tsx` replaces
   the upstream sample cards with the three pattern cards and a "not connected"
-  state for a page opened without Swell, and keeps upstream's "API route" link. The product route renders the chosen product’s options and reuses the cart form. Checkout reads the full cart on click from either route.
+  state for a page opened without Swell, and keeps upstream's "API route" link. The catalog and cart cards share one list read. The product route owns the gallery and variant form. Both routes use the cart badge to open checkout on click.
 - The code and `README.md` guide the app developer and coding agent. The shipped
   `POST /app-api/hello` demonstrates store user authorization without mutating data.
   Advanced recipes belong in the Swell app skill; no `AGENTS.md` is shipped.

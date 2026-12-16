@@ -1,12 +1,19 @@
 "use client";
 
-import { createContext, useContext, useEffect, useState } from "react";
+import { createContext, useContext, useEffect, useRef, useState } from "react";
 import type { CartSummary, StorefrontCartSeed } from "swell-js";
 import { createClient, type StorefrontClient, type StorefrontConfig } from "swell-js/storefront";
 
 type Snapshot = CartSummary | null | undefined;
 const SwellContext = createContext<StorefrontClient | null>(null);
-const CountContext = createContext<number | undefined>(undefined);
+type Action = "add" | "checkout";
+
+const CartActivity = createContext<{
+  count?: number;
+  pending: boolean;
+  lastAction?: Action;
+  run: (kind: Action, action: () => Promise<void>) => Promise<void>;
+} | null>(null);
 
 export function SwellProvider({ config, initialCart, children }: Readonly<{
   config: StorefrontConfig;
@@ -16,11 +23,40 @@ export function SwellProvider({ config, initialCart, children }: Readonly<{
   const [client] = useState(() => createClient(config, { transport: { type: "swell-js-5" }, initialCart }));
   const [summary, setSummary] = useState<Snapshot>(initialCart?.cart);
 
+  // Add and checkout share one lock, including the time before hydration.
+  const [pending, setPending] = useState(true);
+  const [lastAction, setLastAction] = useState<Action>();
+  const active = useRef<symbol | null>(null);
+
+  async function run(kind: Action, action: () => Promise<void>) {
+    if (active.current) return;
+    const token = Symbol();
+    active.current = token;
+    setLastAction(kind);
+    setPending(true);
+    try {
+      await action();
+    } finally {
+      if (active.current === token) {
+        active.current = null;
+        setPending(false);
+      }
+    }
+  }
+
   // swell-js 5 records [time, nonce] under this key for cross-tab cart changes.
   const apiUrl = config.url?.replace(/\/+$/, "") ?? `https://${config.storeId}.swell.store`;
   const changeKey = "swell:cart-change:" + JSON.stringify([config.storeId, config.publicKey, apiUrl]);
 
   useEffect(() => {
+    setPending(false);
+    const onRestore = (event: PageTransitionEvent) => {
+      if (event.persisted) {
+        active.current = null;
+        setPending(false);
+      }
+    };
+    window.addEventListener("pageshow", onRestore);
     const current = () => setSummary(client.cart.getSummary());
     const unsubscribe = client.cart.subscribe(current);
     const snapshot = client.cart.getSummary();
@@ -45,16 +81,16 @@ export function SwellProvider({ config, initialCart, children }: Readonly<{
     window.addEventListener("storage", onStorage);
     return () => {
       unsubscribe();
+      window.removeEventListener("pageshow", onRestore);
       window.removeEventListener("pagehide", invalidate);
       window.removeEventListener("storage", onStorage);
     };
   }, [client, changeKey]);
 
+  const count = summary === undefined ? undefined : summary?.item_quantity ?? 0;
   return (
     <SwellContext.Provider value={client}>
-      <CountContext.Provider value={summary === undefined ? undefined : summary?.item_quantity ?? 0}>
-        {children}
-      </CountContext.Provider>
+      <CartActivity.Provider value={{ count, pending, lastAction, run }}>{children}</CartActivity.Provider>
     </SwellContext.Provider>
   );
 }
@@ -66,5 +102,11 @@ export function useSwell() {
 }
 
 export function useCartCount() {
-  return useContext(CountContext);
+  return useContext(CartActivity)?.count;
+}
+
+export function useCartActivity() {
+  const activity = useContext(CartActivity);
+  if (!activity) throw new Error("useCartActivity() needs SwellProvider");
+  return activity;
 }

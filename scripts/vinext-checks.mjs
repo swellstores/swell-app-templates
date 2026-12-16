@@ -33,9 +33,10 @@ export async function verifyVinextTemplate(origin, asset, browser, mock) {
   assert.match(visitor.body, /Your Swell app is connected\./);
   assert.match(visitor.body, /Live data from store fixture \(test environment\)\./);
   assert.match(visitor.body, /10 products in this store, read on the server\./);
-  assert.match(visitor.html, /<img src="https:\/\/cdn\.fixture\.test\/p1\.jpg\?width=64&amp;height=64" alt="Fixture product"/);
-  assert.match(visitor.html, /<li title="No image"><a[^>]*><span[^>]*>N<\/span>/, 'a product without a photo shows its initial');
-  assert.match(visitor.html, /<img src="\/local\/p3\.jpg" alt="Relative image"/, 'an image URL that is not absolute is used as it is');
+  assert.match(visitor.html, /src="https:\/\/cdn\.fixture\.test\/p1\.jpg\?width=64"/);
+  assert.match(visitor.html, /data-initial="N"/);
+  assert.match(visitor.html, /src="\/local\/p3\.jpg"/);
+  assert.match(visitor.body, /Fixture product No image Relative image/);
   assert.match(visitor.body, /You are viewing as a visitor \. Run swell app dev --store-user to view it the way it opens inside the Swell dashboard\./);
   assert.equal(visitor.response.headers.get('set-cookie'), null);
   assert.match(visitor.response.headers.get('cache-control'), /no-store/);
@@ -114,10 +115,16 @@ async function verifyCartJourney(origin, browser, mock) {
   const { state } = mock;
   const wrap = { name: 'Gift wrap', input_type: 'select', required: false, values: [{ name: 'Box', price: 5 }] };
   state.catalog = [
-    { id: 'p0', name: 'Fixture Mug', slug: 'mug', currency: 'USD', options: [wrap, { name: 'Retired field', active: false, required: true }] },
-    { id: 'p1', slug: 'tee', name: 'Fixture Tee', currency: 'USD', options: [
-      { name: 'Size', variant: true, values: [{ name: 'S' }, { name: 'M' }] }, wrap,
-    ] },
+    { id: 'p1', slug: 'tee', name: 'Fixture Tee', price: 20, currency: 'USD',
+      images: [{ file: { url: '/missing-product-photo' } }],
+      description: '<p>Soft <strong>cotton</strong>.</p><ul><li>Machine wash</li></ul>',
+      options: [
+      { name: 'Size', variant: true, values: [{ id: 's', name: 'S' }, { id: 'm', name: 'M' }, { id: 'xl', name: 'XL' }] }, wrap,
+    ], variants: { results: [
+      { option_value_ids: ['s'], price: 20 }, { option_value_ids: ['m'], price: 22, orig_price: 25 },
+      { option_value_ids: ['xl'], price: 27, stock_status: 'out_of_stock' },
+    ] } },
+    { id: 'p0', name: 'Fixture Mug', slug: 'mug', currency: 'USD', options: [{ name: 'Retired field', active: false, required: true }] },
     { id: 'p2', slug: 'engraved', name: 'Engraved ring', options: [
       { name: 'Engraving', required: true, input_type: 'text' },
     ] },
@@ -130,11 +137,12 @@ async function verifyCartJourney(origin, browser, mock) {
       const headers = await route.request().allHeaders();
       return route.continue({ headers: { ...headers, ...mock.storefrontHeaders(headers.cookie, {}, withSummary) } });
     });
+    await verifyProductHydration(context, origin);
     const page = await context.newPage();
     const errors = [];
     page.on('pageerror', (error) => errors.push(error.message));
     const badge = page.locator('[data-cart-count]');
-    const checkout = page.getByRole('button', { name: 'Checkout' });
+    const checkout = page.getByRole('button', { name: /Cart.*checkout/i });
     const add = page.getByRole('button', { name: 'Add to cart' });
     const calls = () => state.requests.filter(({ url }) => url.pathname.startsWith('/api/'))
       .map(({ method, url }) => method + ' ' + url.pathname);
@@ -142,7 +150,8 @@ async function verifyCartJourney(origin, browser, mock) {
     const visitor = await page.goto(origin, { waitUntil: 'networkidle' });
     const serverHtml = await visitor.text();
     assert.match(text(serverHtml), /Cart 0 /);
-    assert.match(serverHtml, /<button[^>]*disabled[^>]*type="submit"/, 'the add form waits for hydration');
+    assert.match(serverHtml, /<button[^>]*class="demo-add"[^>]*disabled/, 'quick add waits for hydration');
+    assert.match(text(serverHtml), /Add one Fixture Mug/);
     const apiRoute = page.getByRole('link', { name: 'API route /app-api/hello' });
     assert.equal(await apiRoute.getAttribute('href'), '/app-api/hello');
     assert.equal(await apiRoute.getAttribute('target'), '_blank');
@@ -150,8 +159,15 @@ async function verifyCartJourney(origin, browser, mock) {
     await page.getByRole('heading', { name: 'Fixture Tee' }).waitFor();
     assert.deepEqual(await context.cookies(), []);
     assert.equal(await page.getByLabel('Gift wrap').inputValue(), '');
-    assert.equal(await page.getByLabel('Size').inputValue(), 'S');
-    await page.getByLabel('Size').selectOption('M');
+    const size = page.getByRole('group', { name: 'Size' });
+    assert.equal(await size.getByLabel('S', { exact: true }).isChecked(), true);
+    await size.getByLabel('XL', { exact: true }).check();
+    assert.equal(await page.getByRole('button', { name: 'Sold out' }).isDisabled(), true);
+    await size.getByLabel('M', { exact: true }).check();
+    assert.match(await page.locator('.product-price').innerText(), /\$22.00.*\$25.00/s);
+    await page.getByLabel('Gift wrap').selectOption({ label: 'Box (+$5.00)' });
+    assert.match(await page.locator('.product-price').innerText(), /\$27.00/);
+    await page.getByLabel('Gift wrap').selectOption('');
     await page.getByLabel('Quantity').fill('2');
     await add.press('Enter');
     await page.getByText('Added to cart.').waitFor();
@@ -186,11 +202,11 @@ async function verifyCartJourney(origin, browser, mock) {
     await page.reload({ waitUntil: 'networkidle' });
     assert.equal(await badge.innerText(), '');
     state.requests.length = 0;
-    await page.getByLabel('Gift wrap').selectOption({ label: 'Box (+$5.00)' });
+    assert.equal(await page.getByLabel('Quantity').count(), 0);
     await add.click();
     await page.getByText('Added to cart.').waitFor();
     assert.deepEqual(calls(), ['POST /api/cart/items']);
-    assert.deepEqual(state.requests.find(r => r.method === 'POST').body.options, [{ id: 'Gift wrap', value: 'Box' }]);
+    assert.deepEqual(state.requests.find(r => r.method === 'POST').body, { product_id: 'p0', quantity: 1 });
     assert.equal(await badge.innerText(), '3');
 
     withSummary = true;
@@ -309,12 +325,54 @@ async function verifyCartJourney(origin, browser, mock) {
     assert.deepEqual(calls(), ['GET /api/cart', 'GET /api/cart'], 'each persisted history return refreshes once');
     await page.goto(origin + '/products/engraved', { waitUntil: 'networkidle' });
     await page.getByText('This product requires Engraving that this form cannot collect.').waitFor();
-    assert.equal(await add.isEnabled(), false);
+    assert.equal(await page.getByRole('button', { name: 'Not available' }).isDisabled(), true);
     assert.equal(await checkout.isEnabled(), true);
     await verifyDelayedHydration(context, origin, calls);
+    state.catalog = [state.catalog[0]];
+    await page.goto(origin);
+    assert.equal(await add.count(), 0);
+    const options = page.getByRole('link', { name: 'Choose options' });
+    assert.equal(await options.getAttribute('href'), '/products/tee');
+    await options.click();
+    await page.getByRole('group', { name: 'Size' }).waitFor();
+    state.catalog = [];
+    await page.goto(origin, { waitUntil: 'networkidle' });
+    await page.getByText('No products yet.', { exact: false }).waitFor();
+    assert.equal(await add.count(), 0);
+    assert.equal(await options.count(), 0);
+    assert.equal(await checkout.isEnabled(), true);
     assert.deepEqual(errors, []);
   } finally {
     await context.close();
+  }
+}
+
+// A field changed before hydration can display one variant while React submits another.
+// An image can also finish loading (or fail) before its handler attaches.
+async function verifyProductHydration(context, origin) {
+  const page = await context.newPage();
+  const released = Promise.withResolvers();
+  await page.route(/\/_next\/.*\.js(?:\?|$)/, async route => {
+    await released.promise;
+    await route.continue();
+  });
+  await page.route('**/missing-product-photo', route => route.fulfill({ status: 404, body: '' }));
+  try {
+    await page.goto(origin + '/products/tee', { waitUntil: 'commit' });
+    const size = page.getByRole('radio', { name: 'M', exact: true });
+    await size.waitFor({ state: 'attached' });
+    assert.equal(await size.isDisabled(), true);
+    assert.equal(await page.getByLabel('Gift wrap').isDisabled(), true);
+    assert.equal(await page.getByLabel('Quantity').isDisabled(), true);
+    await page.waitForFunction(() => document.querySelector('.product-gallery img')?.complete);
+    released.resolve();
+    await size.check();
+    await page.waitForFunction(() => document.querySelector('.product-gallery img')?.hidden);
+    assert.equal(await page.locator('.product-description strong').innerText(), 'cotton');
+    assert.equal(await page.locator('.product-description li').innerText(), 'Machine wash');
+  } finally {
+    released.resolve();
+    await page.close();
   }
 }
 

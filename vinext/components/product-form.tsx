@@ -1,0 +1,81 @@
+"use client";
+
+import { useState, type FormEvent } from "react";
+import { useAddToCart } from "@/components/use-add-to-cart";
+import { type cartProduct, money } from "@/lib/cart-product";
+
+export default function ProductForm({ product }: { product: ReturnType<typeof cartProduct> }) {
+  const { addItem, pending, message } = useAddToCart();
+  const [values, setValues] = useState(() => product.options.map(option => option.required ? option.values[0].name : ""));
+  const chosen = product.options.map((option, i) => option.values.find(value => value.name === values[i]));
+  const variantIds = chosen.flatMap((value, i) => product.options[i].variant && value?.id ? [value.id] : []);
+  const variant = product.variants?.find(entry =>
+    entry.ids.length === variantIds.length && entry.ids.every(id => variantIds.includes(id)));
+  const missing = Boolean(product.variants?.length && !variant && product.options.some(option => option.variant));
+  const unavailable = product.unavailable || (missing ? "This combination is unavailable." : "");
+  const soldOut = variant?.soldOut ?? product.soldOut;
+  const price = variant?.price ?? product.price;
+  const original = variant ? variant.original : product.original;
+  const extras = chosen.reduce((amount, value) => amount + (value?.extra ?? 0), 0);
+
+  function choose(index: number, name: string) {
+    setValues(previous => previous.map((value, i) => i === index ? name : value));
+  }
+
+  function submit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (soldOut || unavailable) return;
+    const quantity = Number(new FormData(event.currentTarget).get("quantity"));
+    if (!Number.isSafeInteger(quantity) || quantity < product.minimum) return;
+    const options = product.options.flatMap((option, i) => values[i] ? [{ name: option.name, value: values[i] }] : []);
+    void addItem({ product_id: product.id, quantity, options });
+  }
+
+  return (
+    <>
+      {price != null && !missing && (
+        <p className="product-price">
+          {money(price + extras, product.currency)}
+          {original != null && original > price && <s><span className="sr-only">Was </span>{money(original + extras, product.currency)}</s>}
+        </p>
+      )}
+      <form className="product-form" onSubmit={submit}>
+        {!product.unavailable && product.options.map((option, i) => (
+          option.variant && option.values.length <= 8 ? (
+            <fieldset key={option.name} disabled={pending} className="option-chips">
+              <legend>{option.name}</legend>
+              {option.values.map(value => (
+                <label key={value.name}>
+                  <input type="radio" name={`option-${i}`} value={value.name} checked={values[i] === value.name}
+                    onChange={() => choose(i, value.name)} />
+                  <span>{value.name}</span>
+                </label>
+              ))}
+            </fieldset>
+          ) : (
+            <label key={option.name} className="form-field">{option.name}
+              <select disabled={pending} value={values[i]} onChange={event => choose(i, event.target.value)} required={option.required}>
+                {!option.required && <option value="">None</option>}
+                {option.values.map(value => (
+                  <option key={value.name} value={value.name}>
+                    {value.name}{value.extra > 0 && ` (+${money(value.extra, product.currency)})`}
+                  </option>
+                ))}
+              </select>
+            </label>
+          )
+        ))}
+        {!unavailable && !soldOut && (
+          <label className="form-field">Quantity
+            <input disabled={pending} name="quantity" type="number" min={product.minimum} step={product.increment}
+              defaultValue={product.minimum} required />
+          </label>
+        )}
+        <button className="buy-button" disabled={pending || soldOut || Boolean(unavailable)} type="submit">
+          {unavailable ? "Not available" : soldOut ? "Sold out" : "Add to cart"}
+        </button>
+        <p className="cart-feedback" role="status">{unavailable || message}</p>
+      </form>
+    </>
+  );
+}
