@@ -56,10 +56,12 @@ a {
 }
 
 .cart-action { min-width: 0; text-align: end; }
-.cart-badge {
+.cart-badge, .cart-total {
   display: flex;
   align-items: center;
   gap: .5em;
+}
+.cart-badge {
   margin-inline-start: auto;
   padding-block: .4em;
   color: #1c1c1b;

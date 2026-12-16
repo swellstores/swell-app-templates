@@ -1,18 +1,12 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import { useCartActivity, useSwell } from "@/components/swell-provider";
 
 export function useAddToCart() {
   const { cart } = useSwell();
   const { pending, lastAction, run, confirmAdd } = useCartActivity();
   const [message, setMessage] = useState("");
-
-  useEffect(() => {
-    if (message !== "Added to cart.") return;
-    const timer = window.setTimeout(() => setMessage(""), 3000);
-    return () => window.clearTimeout(timer);
-  }, [message]);
 
   function addItem(item: Parameters<typeof cart.addItem>[0]) {
     return run("add", async () => {
@@ -24,7 +18,6 @@ export function useAddToCart() {
           return;
         }
         confirmAdd();
-        setMessage("Added to cart.");
       } catch {
         // A lost response can hide a successful add. Reconcile once, never replay the write.
         try {

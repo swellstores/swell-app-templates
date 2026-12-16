@@ -111,6 +111,10 @@ export async function verifyVinextTemplate(origin, asset, browser, mock) {
   await verifyCartJourney(origin, browser, mock);
 }
 
+function waitForCount(page, quantity) {
+  return page.waitForFunction(n => document.querySelector('[data-cart-count]')?.textContent === String(n), quantity);
+}
+
 async function verifyCartJourney(origin, browser, mock) {
   const { state } = mock;
   const wrap = { name: 'Gift wrap', input_type: 'select', required: false, values: [{ name: 'Box', price: 5 }] };
@@ -142,6 +146,7 @@ async function verifyCartJourney(origin, browser, mock) {
     const errors = [];
     page.on('pageerror', (error) => errors.push(error.message));
     const badge = page.locator('[data-cart-count]');
+    const successNotice = page.getByText('Added to cart.', { exact: true });
     const checkout = page.getByRole('button', { name: /Cart.*checkout/i });
     const add = page.getByRole('button', { name: 'Add to cart' });
     const calls = () => state.requests.filter(({ url }) => url.pathname.startsWith('/api/'))
@@ -170,12 +175,12 @@ async function verifyCartJourney(origin, browser, mock) {
     await page.getByLabel('Gift wrap').selectOption('');
     await page.getByLabel('Quantity').fill('2');
     await add.press('Enter');
-    await page.getByText('Added to cart.').waitFor();
+    await waitForCount(page, 2);
     const added = state.requests.find((r) => r.method === 'POST');
     assert.deepEqual(added.body, { product_id: 'p1', quantity: 2, options: [{ id: 'Size', value: 'M' }] });
     assert.equal(added.headers['swell-cart-if-match'], 'none');
     assert.deepEqual(calls(), ['GET /api/products', 'GET /api/products/tee', 'POST /api/cart/items']);
-    assert.equal(await badge.innerText(), '2');
+    assert.equal(await successNotice.count(), 0);
     const session = (await context.cookies()).find(c => c.name === 'swell-session').value;
 
     state.requests.length = 0;
@@ -204,10 +209,10 @@ async function verifyCartJourney(origin, browser, mock) {
     state.requests.length = 0;
     assert.equal(await page.getByLabel('Quantity').count(), 0);
     await add.click();
-    await page.getByText('Added to cart.').waitFor();
+    await waitForCount(page, 3);
     assert.deepEqual(calls(), ['POST /api/cart/items']);
     assert.deepEqual(state.requests.find(r => r.method === 'POST').body, { product_id: 'p0', quantity: 1 });
-    assert.equal(await badge.innerText(), '3');
+    assert.equal(await successNotice.count(), 0);
 
     withSummary = true;
     const second = await context.newPage();
@@ -225,7 +230,7 @@ async function verifyCartJourney(origin, browser, mock) {
     await checkout.click();
     await held.promise;
     await second.getByRole('button', { name: 'Add to cart' }).click();
-    await second.getByText('Added to cart.').waitFor();
+    await waitForCount(second, 4);
     await page.waitForFunction(() => document.querySelector('[data-cart-count]').textContent === '');
     release.resolve();
     await page.getByText('Your cart changed. Try checkout again.').waitFor();
@@ -270,7 +275,7 @@ async function verifyCartJourney(origin, browser, mock) {
     await page.getByText('Fixture refusal.').waitFor();
     state.refuse = null;
     await add.click();
-    await page.getByText('Added to cart.').waitFor();
+    await waitForCount(page, 5);
 
     // The store accepts the add but the browser loses its reply. Only the read may be automatic.
     await page.route(mock.origin + '/api/cart/items', async (route) => {
@@ -283,7 +288,7 @@ async function verifyCartJourney(origin, browser, mock) {
     assert.deepEqual(calls(), ['POST /api/cart/items', 'GET /api/cart']);
     assert.equal(await badge.innerText(), String(state.carts.get(session).item_quantity));
     await add.click();
-    await page.getByText('Added to cart.').waitFor();
+    await waitForCount(page, 7);
     assert.deepEqual(calls(), ['POST /api/cart/items', 'GET /api/cart', 'POST /api/cart/items']);
 
     state.failCatalog = true;
@@ -391,7 +396,7 @@ async function verifyDelayedHydration(context, origin, calls) {
       const html = await reader.goto(origin, { waitUntil: 'commit' });
       assert.match(text(await html.text()), new RegExp(`Cart ${before} `));
       await writer.getByRole('button', { name: 'Add to cart' }).click();
-      await writer.waitForFunction(n => document.querySelector('[data-cart-count]').textContent === String(n), before + 1);
+      await waitForCount(writer, before + 1);
     } finally { released.resolve(); }
     const reads = calls().filter(call => call === 'GET /api/cart').length;
     await reader.waitForLoadState('networkidle');
