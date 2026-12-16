@@ -10,10 +10,25 @@ type BrowserNavigation = {
 
 export default function CartBadge() {
   const { cart } = useSwell();
-  const { count, run, pending, lastAction } = useCartActivity();
+  const { count, confirmedAdds, run, pending, lastAction } = useCartActivity();
   const [message, setMessage] = useState("");
   const openedCheckout = useRef(false);
   const revision = useRef(0);
+
+  const counter = useRef<HTMLSpanElement>(null);
+  const lastAnimatedAdd = useRef(confirmedAdds);
+
+  useEffect(() => {
+    if (confirmedAdds === lastAnimatedAdd.current) return;
+    lastAnimatedAdd.current = confirmedAdds;
+    if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+    const bump = counter.current?.animate({
+      transform: ["scale(1)", "scale(1.3)", "scale(1)"],
+      offset: [0, 0.4, 1],
+      easing: "cubic-bezier(0.3, 1.6, 0.5, 1)",
+    }, 450);
+    return () => bump?.cancel();
+  }, [confirmedAdds]);
 
   useEffect(() => {
     const onRestore = (event: PageTransitionEvent) => {
@@ -77,7 +92,7 @@ export default function CartBadge() {
   return (
     <div className="cart-action">
       <button className="cart-badge" type="button" disabled={pending} onClick={() => run("checkout", checkout)} title="Open checkout">
-        Cart <span data-cart-count>{count}</span><span aria-hidden="true">→</span>
+        Cart <span data-cart-count ref={counter}>{count}</span>
         <span className="sr-only">Open checkout</span>
       </button>
       <p className="cart-feedback" role="status">{lastAction === "checkout" && message}</p>

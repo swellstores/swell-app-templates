@@ -1,6 +1,6 @@
 "use client";
 
-import { createContext, useContext, useEffect, useRef, useState } from "react";
+import { createContext, useContext, useEffect, useReducer, useRef, useState } from "react";
 import type { CartSummary, StorefrontCartSeed } from "swell-js";
 import { createClient, type StorefrontClient, type StorefrontConfig } from "swell-js/storefront";
 
@@ -10,6 +10,8 @@ type Action = "add" | "checkout";
 
 const CartActivity = createContext<{
   count?: number;
+  confirmedAdds: number;
+  confirmAdd: () => void;
   pending: boolean;
   lastAction?: Action;
   run: (kind: Action, action: () => Promise<void>) => Promise<void>;
@@ -22,6 +24,8 @@ export function SwellProvider({ config, initialCart, children }: Readonly<{
 }>) {
   const [client] = useState(() => createClient(config, { transport: { type: "swell-js-5" }, initialCart }));
   const [summary, setSummary] = useState<Snapshot>(initialCart?.cart);
+
+  const [confirmedAdds, confirmAdd] = useReducer((total: number) => total + 1, 0);
 
   // Add and checkout share one lock, including the time before hydration.
   const [pending, setPending] = useState(true);
@@ -90,7 +94,7 @@ export function SwellProvider({ config, initialCart, children }: Readonly<{
   const count = summary === undefined ? undefined : summary?.item_quantity ?? 0;
   return (
     <SwellContext.Provider value={client}>
-      <CartActivity.Provider value={{ count, pending, lastAction, run }}>{children}</CartActivity.Provider>
+      <CartActivity.Provider value={{ count, confirmedAdds, confirmAdd, pending, lastAction, run }}>{children}</CartActivity.Provider>
     </SwellContext.Provider>
   );
 }
