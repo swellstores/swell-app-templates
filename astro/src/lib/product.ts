@@ -28,14 +28,15 @@ export function firstVariant(product: Product) {
 // The store takes a sold-out item into a cart and refuses it when the order is placed,
 // so the page is what keeps it out.
 export function soldOut(product: Product, variant?: Variant) {
-  // swell-js 5.13 types a variant without the stock_status the store returns for it
-  const { stock_status } = (variant ?? product) as Pick<Product, "stock_status">;
+  const { stock_status } = variant ?? product;
   return stock_status === "out_of_stock" && !product.stock_purchasable;
 }
 
 // What these pages cannot sell, in words for the shopper. The store would take each
 // into a cart as a plain item, without the plan or the choice it needs.
 export function unsellable(product: Product) {
+  // Pricing returns null when this shopper has no eligible offer. Zero is a valid price.
+  if (product.price === null) return "This product is unavailable for purchase.";
   const purchase = product.purchase_options ?? {};
   const { standard, subscription } = purchase;
   if (!standard && (product.delivery === "subscription" || (subscription && subscription.active !== false))) {
