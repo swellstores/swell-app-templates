@@ -43,7 +43,7 @@ export default function ProductForm({ product }: { product: ReturnType<typeof ca
 
   return (
     <>
-      {price != null && !missing && (
+      {product.price !== null && price != null && !missing && (
         <p className="product-price" aria-live="polite">
           {money(price + extras, product.currency)}
           {original != null && original > price && (

@@ -1,18 +1,16 @@
-import { useEffect, useReducer, useRef, useState, useSyncExternalStore, type ReactNode } from 'react'
+import { useEffect, useLayoutEffect, useReducer, useRef, useState, useSyncExternalStore, type ReactNode } from 'react'
 import { CartContext, SwellContext, type AddItem, type connect } from '../swell'
 
 type Connection = NonNullable<Awaited<ReturnType<typeof connect>>>
 
-function previewCount({ config, initialCart }: Connection) {
+function previewCount(initialCart: Connection['initialCart'], changeKey: string) {
   // On HTTP previews Web Crypto is unavailable. A fresh Back navigation can
   // also leave the SDK snapshot unknown. Use the Worker count for display only.
   const navigation = performance.getEntriesByType('navigation')[0] as PerformanceNavigationTiming | undefined
   if (!initialCart || (crypto.subtle && navigation?.type !== 'back_forward')) return
   if (Date.now() > initialCart.expiresAt + 5000) return
   try {
-    const url = config.url?.replace(/\/+$/, '') ?? `https://${config.storeId}.swell.store`
-    const key = 'swell:cart-change:' + JSON.stringify([config.storeId, config.publicKey, url])
-    const saved = localStorage.getItem(key)
+    const saved = localStorage.getItem(changeKey)
     if (saved && JSON.parse(saved)[0] >= performance.timeOrigin) return
   } catch {
     // Storage is optional.
@@ -23,11 +21,15 @@ function previewCount({ config, initialCart }: Connection) {
 type Action = { kind: 'add'; id: string; label: string } | { kind: 'checkout' }
 type Notice = string | { unconfirmed: string }
 
-export default function SwellProvider({ connection, children }: { connection: Connection; children: ReactNode }) {
-  const { client } = connection
+type Props = { connection: Connection; path: string; children: ReactNode }
+
+export default function SwellProvider({ connection, path, children }: Props) {
+  const { client, config, initialCart } = connection
   const { cart } = client
+  const apiUrl = config.url?.replace(/\/+$/, '') ?? `https://${config.storeId}.swell.store`
+  const changeKey = 'swell:cart-change:' + JSON.stringify([config.storeId, config.publicKey, apiUrl])
   const summary = useSyncExternalStore(cart.subscribe, cart.getSummary)
-  const [initialCount, setInitialCount] = useState(() => previewCount(connection))
+  const [initialCount, setInitialCount] = useState(() => previewCount(initialCart, changeKey))
   const count = summary === undefined ? initialCount : summary?.item_quantity ?? 0
   const [confirmedAdds, confirmAdd] = useReducer((n: number) => n + 1, 0)
   const [pending, setPending] = useState<Action>()
@@ -37,6 +39,21 @@ export default function SwellProvider({ connection, children }: { connection: Co
   const navigating = useRef(false)
   const openedCheckout = useRef(false)
 
+  function cancelCheckout() {
+    if (navigating.current) window.stop()
+    navigating.current = false
+    if (active.current?.kind === 'checkout') {
+      active.current = null
+      setPending(undefined)
+    }
+  }
+
+  // Stop the old checkout before the new page starts fetching. Keep any add in flight.
+  useLayoutEffect(() => {
+    revision.current++
+    cancelCheckout()
+  }, [path])
+
   useEffect(() => {
     const clearCount = () => setInitialCount(undefined)
     const invalidate = () => {
@@ -45,7 +62,7 @@ export default function SwellProvider({ connection, children }: { connection: Co
       setNotice((previous) => (typeof previous === 'string' ? '' : previous))
     }
     const onStorage = (event: StorageEvent) => {
-      if (!event.key || event.key.startsWith('swell:cart-change:')) invalidate()
+      if (!event.key || event.key === changeKey) invalidate()
     }
     const restore = (event: PageTransitionEvent) => {
       if (!event.persisted) return
@@ -55,7 +72,10 @@ export default function SwellProvider({ connection, children }: { connection: Co
       setNotice('')
       // Back and Forward can revisit checkout without another click here.
       if (openedCheckout.current) {
-        void cart.get().catch(() => setNotice('The cart could not be loaded. Please try again.'))
+        const start = ++revision.current
+        void cart.get().catch(() => {
+          if (revision.current === start) setNotice('The cart could not be loaded. Please try again.')
+        })
       }
     }
     const unsubscribe = cart.subscribe(clearCount)
@@ -68,13 +88,13 @@ export default function SwellProvider({ connection, children }: { connection: Co
       window.removeEventListener('pageshow', restore)
       window.removeEventListener('storage', onStorage)
     }
-  }, [cart])
+  }, [cart, changeKey])
 
   // Lock only the request. Stop can leave navigation pending in Firefox.
   async function run(action: Action, request: () => Promise<void>) {
     if (active.current) return
-    if (navigating.current) window.stop()
-    navigating.current = false
+    cancelCheckout()
+    revision.current++
     active.current = action
     setPending(action)
     setNotice('')
@@ -126,14 +146,15 @@ export default function SwellProvider({ connection, children }: { connection: Co
     const action: Action = { kind: 'checkout' }
     return run(action, async () => {
       const start = revision.current
-      const path = location.pathname
-      const current = () => active.current === action && location.pathname === path
       try {
         const full = await cart.get()
-        if (!current()) return
+        if (active.current !== action) return
         if (revision.current !== start) return setNotice('Your cart changed. Try checkout again.')
         if (full?.order_id || full?.status === 'converted') return setNotice('This cart has already been checked out.')
-        if (!full?.item_quantity || !full.items?.length) return setNotice('Your cart is empty.')
+        if (full === null || (full?.item_quantity === 0 && !full.items?.length)) return setNotice('Your cart is empty.')
+        if (!full?.id || !full.item_quantity || !full.items?.length) {
+          return setNotice('The cart could not be loaded. Please try again.')
+        }
         if (cart.getSummary()?.id !== full.id) return setNotice('Your cart changed. Try checkout again.')
 
         const url = full.checkout_url && URL.canParse(full.checkout_url) ? new URL(full.checkout_url) : undefined
@@ -144,7 +165,7 @@ export default function SwellProvider({ connection, children }: { connection: Co
         openedCheckout.current = true
         navigating.current = true
       } catch {
-        if (current()) setNotice('Checkout could not be opened. Please try again.')
+        if (active.current === action) setNotice('Checkout could not be opened. Please try again.')
       }
     })
   }

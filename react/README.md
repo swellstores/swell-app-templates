@@ -49,7 +49,7 @@ The code and this table are the starting points for extending the app:
 
 The home page reads three products once. The middle card adds a single item or links to the product page for choices. Both views request lazy sessions on catalog reads.
 
-Use `const { addItem, checkout, pending } = useCart()` from `src/swell.ts` in a component. Call `addItem(product)` for one unit or `addItem(product, quantity, options)` for a selection. Disable the controls while `pending` is true. The provider keeps the selection with the cart message across page changes. It checks the cart once after a lost reply and leaves any retry to the shopper. On click, `checkout()` reads the full cart and opens its current `checkout_url`.
+Use `const { count, pending, message, addItem, checkout } = useCart()` from `src/swell.ts` in a component. Call `addItem(product)` for one unit or `addItem(product, quantity, options)` for a selection. Disable the controls while `pending` is true. Keep `count` and `message` visible when replacing the demo cards. An add can finish with a refusal or a lost reply. The provider checks the cart once after a lost reply and leaves any retry to the shopper. On click, `checkout()` reads the current cart and opens its `checkout_url`.
 
 - **Storefront API:** call `useSwell()` from `src/swell.ts` in a component for
   products, cart, account and checkout. It works on the visitor's session

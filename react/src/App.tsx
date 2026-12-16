@@ -38,7 +38,7 @@ function App() {
   return (
     <main tabIndex={-1}>
       {store ? (
-        <SwellProvider connection={store}>
+        <SwellProvider connection={store} path={path}>
           <Navigate.Provider value={navigate}>
             {product ? (
               <ProductPage key={path} slug={product[1]} />
