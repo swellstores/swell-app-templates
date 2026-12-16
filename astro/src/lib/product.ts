@@ -10,10 +10,18 @@ export function initial(name: string) {
   return name.match(/[\p{L}\p{N}]/u)?.[0].toLocaleUpperCase("en-US");
 }
 
+// Only complete combinations can match the form, on first render or after a change.
+export function productVariants(product: Product) {
+  const count = product.options?.filter((option) => option.variant).length;
+  if (!count) return [];
+  return (product.variants?.results ?? []).filter((variant) =>
+    variant.active !== false && variant.option_value_ids?.length === count);
+}
+
 // The variant a product page starts on: the first value of each option.
 export function firstVariant(product: Product) {
   const first = (product.options ?? []).filter((option) => option.variant).map((option) => option.values?.[0]?.id);
-  return product.variants?.results?.find((variant) => first.every((id) => id && variant.option_value_ids?.includes(id)));
+  return productVariants(product).find((variant) => first.every((id) => id && variant.option_value_ids?.includes(id)));
 }
 
 // Stock is tracked and there is none, for the product or for one variant of it.

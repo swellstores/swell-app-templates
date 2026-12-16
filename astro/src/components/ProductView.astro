@@ -13,7 +13,13 @@ const { product } = Astro.props;
 const variant = firstVariant(product);
 const refusal = unsellable(product);
 const out = soldOut(product, variant);
-const canChooseQuantity = !refusal && (!out || product.options?.some((option) => option.variant));
+const hasChoices = product.options?.some((option) => option.variant);
+const missing = hasChoices && !variant;
+const unavailable = refusal || (missing ? "This combination is unavailable." : "");
+const canChooseQuantity = !refusal && (!out || hasChoices);
+// The cart rounds up to a multiple of the increment, including the first pack.
+const increment = product.quantity_inc || 1;
+const minimum = Math.ceil((product.quantity_min || 1) / increment) * increment;
 ---
 
 <article class="product">
@@ -23,17 +29,17 @@ const canChooseQuantity = !refusal && (!out || product.options?.some((option) =>
     <a class="crumb" href="/">All products</a>
     {/* A name over 40 characters sets a step smaller, so it stays a title and not a paragraph */}
     <h1 class:list={["title", { long: (product.name?.length ?? 0) > 40 }]}>{product.name}</h1>
-    <Price of={variant ?? product} currency={product.currency} />
+    {missing ? <p class="price" hidden /> : <Price of={variant ?? product} currency={product.currency} />}
 
     {/* src/scripts/cart.ts adds the item in the browser and sets data-state: idle, pending, added, refused.
         Without the script the form does nothing, so it has no action to post to. */}
     <form class="buy" data-product={product.id} data-state="idle">
       {!refusal && <Options product={product} />}
       {canChooseQuantity && (
-        <label class="quantity">Quantity <input data-quantity type="number" min="1" step="1" value="1" required /></label>
+        <label class="quantity">Quantity <input data-quantity type="number" min={minimum} step={increment} value={minimum} required /></label>
       )}
-      <button type="submit" disabled={out || Boolean(refusal)}>{refusal ? "Not available" : out ? "Sold out" : "Add to cart"}</button>
-      <p class="status" role="status">{refusal}</p>
+      <button type="submit" disabled={out || Boolean(unavailable)}>{unavailable ? "Not available" : out ? "Sold out" : "Add to cart"}</button>
+      <p class="status" role="status">{unavailable}</p>
       <button class="checkout" type="button" hidden>Checkout</button>
     </form>
 
