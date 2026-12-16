@@ -93,6 +93,7 @@ export default function CartBadge() {
     <div className="cart-action">
       <button className="cart-badge" type="button" disabled={pending} onClick={() => run("checkout", checkout)} title="Open checkout">
         Cart <span data-cart-count ref={counter}>{count}</span>
+        <span aria-hidden="true">→</span>
         <span className="sr-only">Open checkout</span>
       </button>
       <p className="cart-feedback" role="status">{lastAction === "checkout" && message}</p>

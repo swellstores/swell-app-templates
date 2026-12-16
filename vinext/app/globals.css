@@ -74,10 +74,11 @@ a {
   place-items: center;
   min-width: 1.5rem;
   height: 1.5rem;
-  padding-inline: .4em;
+  padding-inline: .6em;
   border-radius: 99rem;
   background: #1c1c1b;
   color: #fff;
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
   font-size: .75rem;
   font-weight: 600;
   line-height: 1;
