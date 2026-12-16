@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { verifyPurchaseOptions } from './purchase-checks.mjs';
 
 // Every tag becomes a space, as in the Vinext checks
 function text(html) {
@@ -457,6 +458,7 @@ export async function verifyAstroTemplate(origin, asset, browser, mock) {
   await button.click();
   await page.getByText('Added to cart.').waitFor();
   assert.deepEqual(calls(), ['POST /api/cart/items']);
+  await verifyPurchaseOptions(origin, page, state);
   assert.deepEqual(errors, []);
   await context.close();
 }

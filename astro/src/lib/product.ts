@@ -36,8 +36,14 @@ export function soldOut(product: Product, variant?: Variant) {
 // What these pages cannot sell, in words for the shopper. The store would take each
 // into a cart as a plain item, without the plan or the choice it needs.
 export function unsellable(product: Product) {
-  if (product.purchase_options && !product.purchase_options.standard) {
+  const purchase = product.purchase_options ?? {};
+  const { standard, subscription } = purchase;
+  if (!standard && (product.delivery === "subscription" || (subscription && subscription.active !== false))) {
     return "Sold by subscription, which is not available here yet.";
+  }
+  // With no purchase options (including {}), the cart allows a standard purchase.
+  if (standard?.active === false || (!standard && Object.keys(purchase).length > 0)) {
+    return "This product is unavailable for a one-time purchase.";
   }
   const option = product.options?.find((option) => option.required && !option.variant);
   if (option) return `Needs a choice (${option.name}) that cannot be made here yet.`;
