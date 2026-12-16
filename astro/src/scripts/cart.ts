@@ -100,20 +100,36 @@ form?.addEventListener("submit", async (event) => {
   const status = formStatus!;
   const checkoutButton = inlineCheckout!;
   const button = form.querySelector<HTMLButtonElement>('[type="submit"]')!;
-  const quantity = form.querySelector<HTMLInputElement>("[data-quantity]")?.valueAsNumber;
-  if (button.disabled || !Number.isSafeInteger(quantity) || !quantity || quantity < 1) return;
+  const input = form.querySelector<HTMLInputElement>("[data-quantity]");
+  if (button.disabled || !input?.validity.valid || !Number.isSafeInteger(input.valueAsNumber)) return;
+  const quantity = input.valueAsNumber;
   const options = [...new FormData(form)].map(([name, value]) => ({ name, value: String(value) }));
+  // Keep the selection shown on the page in sync with the item being added.
+  const inputs = form.querySelectorAll<HTMLInputElement>("input:enabled");
+  const reloadMessage = "The cart could not be checked. Reload the page before adding again.";
   beginAction();
+  inputs.forEach((field) => { field.disabled = true; });
   form.dataset.state = "pending";
   button.textContent = "Adding…";
   checkoutButton.hidden = true;
   checkoutStatus.textContent = "";
   status.textContent = "";
   try {
-    const cart = await (await swell()).cart.addItem({ product_id: form.dataset.product, quantity, options });
-    if ("errors" in cart) {
+    const { cart } = await swell();
+    const result = await cart.addItem({ product_id: form.dataset.product, quantity, options }).catch(() => undefined);
+    if (result && typeof result === "object" && "errors" in result) {
       form.dataset.state = "refused";
-      status.textContent = Object.values(cart.errors).map((error) => error?.message).join(" ");
+      status.textContent = Object.values(result.errors).map((error) => error?.message).join(" ") || "This item could not be added.";
+      return;
+    }
+    // A lost or incomplete reply can hide a successful add. Refresh the count once, never retry the write.
+    const summary = cart.getSummary();
+    if (!result || !summary?.item_quantity || result.id !== summary.id || result.item_quantity !== summary.item_quantity) {
+      await cart.get();
+      form.dataset.state = "refused";
+      status.textContent = cart.getSummary() === undefined
+        ? reloadMessage
+        : "The add could not be confirmed. Check the updated cart count before adding again.";
       return;
     }
     form.dataset.state = "added";
@@ -124,9 +140,10 @@ form?.addEventListener("submit", async (event) => {
     count.classList.add("bump");
   } catch {
     form.dataset.state = "refused";
-    status.textContent = "Check your cart before trying again.";
+    status.textContent = reloadMessage;
   } finally {
     busy = false;
-    button.textContent = button.disabled ? "Sold out" : "Add to cart";
+    inputs.forEach((field) => { field.disabled = false; });
+    button.textContent = "Add to cart";
   }
 });

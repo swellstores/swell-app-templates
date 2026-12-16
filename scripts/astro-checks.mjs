@@ -324,9 +324,11 @@ export async function verifyAstroTemplate(origin, asset, browser, mock) {
   await inline.press('Enter');
   await page.waitForURL(current.checkout_url);
   await page.goBack();
+  state.requests.length = 0;
   state.refuse = { quantity: { message: 'Fixture Tee is out of stock.' } };
   await button.click();
   await page.getByText('Fixture Tee is out of stock.').waitFor();
+  assert.deepEqual(calls(), ['POST /api/cart/items'], 'a refusal needs no recovery read');
   state.refuse = null;
   await button.click();
   await page.getByText('Added to cart.').waitFor();
@@ -360,6 +362,101 @@ export async function verifyAstroTemplate(origin, asset, browser, mock) {
   await inline.click();
   await page.waitForURL(state.carts.get(session).checkout_url);
   assert.deepEqual(calls(), ['GET /api/cart', 'GET /api/cart', 'POST /api/cart/items', 'GET /api/cart']);
+
+  // The first selection has no variant. A shopper can still choose a different one.
+  withSummary = true;
+  state.catalog = [
+    { ...tee, slug: 'no-variants', variants: { results: [] } },
+    { ...tee, quantity_min: 3, quantity_inc: 2,
+      variants: { results: tee.variants.results.filter((variant) => variant.id !== 'var-s-moss') } },
+  ];
+  assert.match((await get('/products/no-variants')).body, /Not available This combination is unavailable\./);
+  const sparse = await page.goto(`${origin}/products/tee`);
+  const html = await sparse.text();
+  assert.match(text(html), /Fixture Tee Size S XL Color Moss Clay Quantity Not available This combination is unavailable\./);
+  assert.match(html, /<button type="submit" disabled[^>]*>/);
+  const quantity = page.getByLabel('Quantity');
+  assert.equal(await quantity.inputValue(), '4', 'the store rounds the minimum up to a multiple of the increment');
+  assert.equal(await quantity.getAttribute('min'), '4');
+  assert.equal(await quantity.getAttribute('step'), '2');
+  state.requests.length = 0;
+  await page.getByText('XL', { exact: true }).click();
+  assert.match(await price.innerText(), /\$36\.00/);
+  assert.equal(await button.isEnabled(), true);
+  for (const invalid of ['2', '5']) {
+    await quantity.fill(invalid);
+    assert.equal(await quantity.evaluate((input) => input.validity.valid), false);
+    await button.click();
+  }
+  await quantity.fill('6');
+  await page.getByText('S', { exact: true }).click();
+  assert.equal(await price.isVisible(), false);
+  assert.equal(await button.innerText(), 'Not available');
+  assert.equal(await button.isDisabled(), true);
+  assert.equal(await page.locator('.buy .status').innerText(), 'This combination is unavailable.');
+  await page.locator('.buy').evaluate((form) => form.requestSubmit());
+  assert.deepEqual(calls(), []);
+  await page.getByText('Clay', { exact: true }).click();
+  assert.equal(await price.innerText(), '$32.00');
+  assert.equal(await page.locator('.buy .status').innerText(), '');
+  assert.equal(await quantity.inputValue(), '6');
+  await button.click();
+  await page.getByText('Added to cart.').waitFor();
+  assert.deepEqual(calls(), ['POST /api/cart/items']);
+  assert.equal(state.requests.at(-1).body.quantity, 6);
+  await page.getByText('Moss', { exact: true }).click();
+  assert.equal(await inline.isVisible(), false);
+  assert.equal(await button.isDisabled(), true);
+  await page.getByText('XL', { exact: true }).click();
+  await page.getByText('Clay', { exact: true }).click();
+  assert.equal(await button.innerText(), 'Sold out');
+  assert.equal(await button.isDisabled(), true);
+
+  // The store accepts the write, but the reply is incomplete or lost. Only read to recover.
+  state.catalog = catalog;
+  await page.goto(`${origin}/products/mug`);
+  for (const reply of ['partial', 'lost']) {
+    const before = state.carts.get(session).item_quantity;
+    state.requests.length = 0;
+    const release = Promise.withResolvers();
+    await page.route(`${mock.origin}/api/cart/items`, async (route) => {
+      const response = await route.fetch();
+      await release.promise;
+      if (reply === 'lost') return route.abort('failed');
+      const { id } = await response.json();
+      await route.fulfill({ response, json: { id } });
+    }, { times: 1 });
+    try {
+      await button.click();
+      assert.equal(await quantity.isDisabled(), true);
+      await page.locator('.buy').evaluate((form) => form.requestSubmit());
+    } finally { release.resolve(); }
+    await page.getByText(/The add could not be confirmed/).waitFor();
+    assert.equal(await quantity.isEnabled(), true);
+    assert.deepEqual(calls(), ['POST /api/cart/items', 'GET /api/cart']);
+    assert.equal(await page.locator('.count').innerText(), String(before + 1));
+    assert.equal(await page.locator('.count.bump').count(), 0);
+    assert.equal(await inline.isVisible(), false);
+  }
+  state.requests.length = 0;
+  await button.click();
+  await page.getByText('Added to cart.').waitFor();
+  assert.deepEqual(calls(), ['POST /api/cart/items']);
+  assert.equal(await page.locator('.count').innerText(), String(state.carts.get(session).item_quantity));
+
+  state.requests.length = 0;
+  state.failCatalog = true;
+  await button.click();
+  await page.getByText(/Reload the page before adding again/).waitFor();
+  assert.deepEqual(calls(), ['POST /api/cart/items', 'GET /api/cart']);
+  assert.equal(await inline.isVisible(), false);
+  state.failCatalog = false;
+  await page.reload();
+  assert.equal(await page.locator('.count').innerText(), String(state.carts.get(session).item_quantity));
+  state.requests.length = 0;
+  await button.click();
+  await page.getByText('Added to cart.').waitFor();
+  assert.deepEqual(calls(), ['POST /api/cart/items']);
   assert.deepEqual(errors, []);
   await context.close();
 }
