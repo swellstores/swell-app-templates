@@ -32,12 +32,12 @@ export async function verifyVinextTemplate(origin, asset, browser, mock) {
   const visitor = await home();
   assert.match(visitor.body, /Your Swell app is connected\./);
   assert.match(visitor.body, /Live data from store fixture \(test environment\)\./);
-  assert.match(visitor.body, /10 products in this store, read on the server\./);
+  assert.match(visitor.body, /Showing 3 of 10 products\./);
   assert.match(visitor.html, /src="https:\/\/cdn\.fixture\.test\/p1\.jpg\?width=64"/);
   assert.match(visitor.html, /data-initial="N"/);
   assert.match(visitor.html, /src="\/local\/p3\.jpg"/);
   assert.match(visitor.body, /Fixture product No image Relative image/);
-  assert.match(visitor.body, /You are viewing as a visitor \. Run swell app dev --store-user to view it the way it opens inside the Swell dashboard\./);
+  assert.match(visitor.body, /You’re browsing as a visitor\. Preview a dashboard user with swell app dev --store-user \./);
   assert.equal(visitor.response.headers.get('set-cookie'), null);
   assert.match(visitor.response.headers.get('cache-control'), /no-store/);
   assert.deepEqual(state.requests.map((request) => `${request.method} ${request.url.pathname}`).sort(), ['GET /api/products']);
@@ -45,7 +45,7 @@ export async function verifyVinextTemplate(origin, asset, browser, mock) {
 
   // On a storefront the card names the shoppers, not --store-user: the CLI refuses that flag for a storefront app.
   const storefront = await home(false, undefined, { storefront_id: 'sf1' });
-  assert.match(storefront.body, /This is a storefront : every viewer is a shopper, and no store user is recognized here\./);
+  assert.match(storefront.body, /You’re browsing as a shopper\. In the dashboard, this card shows the signed-in user\./);
   assert(!storefront.body.includes('--store-user'));
 
   // A returning visitor's session reaches the Storefront API.
@@ -54,28 +54,28 @@ export async function verifyVinextTemplate(origin, asset, browser, mock) {
 
   // Store user identity comes from signed context; the name is read with the app's token.
   const storeUser = await home(true);
-  assert.match(storeUser.body, /You are viewing as store user Fixture User \./);
+  assert.match(storeUser.body, /Signed in as Fixture User \./);
   const userRead = state.requests.find((request) => request.url.pathname === '/:users/u1');
   assert.equal(userRead.url.searchParams.get('fields'), 'name');
   assert.equal(userRead.headers.authorization, `Basic ${btoa('fixture:private-sentinel')}`);
 
   // Declared permissions without the user read: still a store user, no name, no error.
   state.denyUsers = true;
-  assert.match((await home(true)).body, /You are viewing as a store user \. This app has no permission to read your name\./);
+  assert.match((await home(true)).body, /Signed in as a store user \. This app has no permission to read your name\./);
   state.denyUsers = false;
 
   // Legacy cookies cannot grant store user access; the signed context decides.
-  assert.match((await home(false, '_swell_admin_session=user-ok')).body, /You are viewing as a visitor \./);
+  assert.match((await home(false, '_swell_admin_session=user-ok')).body, /You’re browsing as a visitor\./);
 
   state.failUsers = true;
-  assert.match((await home(true)).body, /You are viewing as a store user \. Your name could not be loaded/);
+  assert.match((await home(true)).body, /Signed in as a store user \. Your name could not be loaded/);
   state.failUsers = false;
 
   // One failing card does not take the page down.
   state.failCatalog = true;
   const degraded = await home(true);
   assert.match(degraded.body, /The catalog could not be loaded\./);
-  assert.match(degraded.body, /You are viewing as store user Fixture User \./);
+  assert.match(degraded.body, /Signed in as Fixture User \./);
   state.failCatalog = false;
 
   // Exercise the shipped store-user-only endpoint. The proxy owns origin checks;
@@ -104,8 +104,8 @@ export async function verifyVinextTemplate(origin, asset, browser, mock) {
     fetch(origin, { headers: mock.headers(true) }).then(response => response.text()),
     fetch(origin, { headers: mock.headers(false, { store_id: 'other-store' }) }).then(response => response.text()),
   ]);
-  assert.match(text(storeUserPage), /store fixture .*store user Fixture User \./);
-  assert.match(text(otherPage), /store other-store .*You are viewing as a visitor \./);
+  assert.match(text(storeUserPage), /store fixture .*Signed in as Fixture User \./);
+  assert.match(text(otherPage), /store other-store .*You’re browsing as a visitor\./);
   assert(!otherPage.includes('Fixture User'));
 
   await verifyCartJourney(origin, browser, mock);
@@ -156,7 +156,7 @@ async function verifyCartJourney(origin, browser, mock) {
     const serverHtml = await visitor.text();
     assert.match(text(serverHtml), /Cart 0 /);
     assert.match(serverHtml, /<button[^>]*class="demo-add"[^>]*disabled/, 'quick add waits for hydration');
-    assert.match(text(serverHtml), /Add one Fixture Mug/);
+    assert.match(text(serverHtml), /Fixture Mug Add to cart/);
     const apiRoute = page.getByRole('link', { name: 'API route /app-api/hello' });
     assert.equal(await apiRoute.getAttribute('href'), '/app-api/hello');
     assert.equal(await apiRoute.getAttribute('target'), '_blank');
@@ -266,7 +266,8 @@ async function verifyCartJourney(origin, browser, mock) {
     for (const blocked of [null, { ...cart, item_quantity: 0 }, { ...cart, status: 'converted' }, { ...cart, order_id: 'placed' }]) {
       state.carts.set(session, blocked);
       await checkout.click();
-      await page.getByText('There are no items to check out.').waitFor();
+      const notice = blocked?.order_id || blocked?.status === 'converted' ? 'This cart has already been checked out.' : 'Your cart is empty.';
+      await page.getByText(notice, { exact: true }).waitFor();
       assert.equal(page.url(), origin + '/products/tee');
     }
     state.carts.set(session, cart);
@@ -338,14 +339,24 @@ async function verifyCartJourney(origin, browser, mock) {
     assert.equal(await add.count(), 0);
     const options = page.getByRole('link', { name: 'Choose options' });
     assert.equal(await options.getAttribute('href'), '/products/tee');
+    assert.equal(await page.getByText(/^Showing .* products\.$/).count(), 0);
     await options.click();
     await page.getByRole('group', { name: 'Size' }).waitFor();
     state.catalog = [];
     await page.goto(origin, { waitUntil: 'networkidle' });
-    await page.getByText('No products yet.', { exact: false }).waitFor();
+    await page.getByText('No products yet.', { exact: true }).waitFor();
+    await page.getByText('No products available to add.', { exact: true }).waitFor();
     assert.equal(await add.count(), 0);
     assert.equal(await options.count(), 0);
     assert.equal(await checkout.isEnabled(), true);
+    await context.clearCookies();
+    await page.reload({ waitUntil: 'networkidle' });
+    await page.getByText('Your cart is empty.', { exact: true }).waitFor();
+    assert.equal(await badge.innerText(), '0');
+    withSummary = false;
+    await page.reload({ waitUntil: 'networkidle' });
+    await page.getByText('No products available to add.', { exact: true }).waitFor();
+    assert.equal(await badge.innerText(), '');
     assert.deepEqual(errors, []);
   } finally {
     await context.close();

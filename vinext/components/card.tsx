@@ -6,8 +6,8 @@ export default function Card({ title, file, action, children }: Readonly<{
 }>) {
   return (
     <section className="flex min-w-0 flex-col rounded-lg border border-slate-200 bg-white p-5">
-      <div className="flex min-h-8 flex-wrap items-center justify-between gap-x-2">
-        <h2 className="font-semibold">{title}</h2>
+      <div className="flex min-h-8 flex-wrap items-start justify-between gap-x-2">
+        <h2 className="pt-1.5 font-semibold">{title}</h2>
         {action}
       </div>
       <div className="mt-2 flex-1 wrap-anywhere text-sm leading-6 text-slate-600">{children}</div>

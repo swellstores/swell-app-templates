@@ -8,7 +8,7 @@ type BrowserNavigation = {
   navigate(url: string): { committed: Promise<unknown>; finished: Promise<unknown> };
 };
 
-export default function CartBadge() {
+export default function CartBadge({ showsEmptyCart = false }: { showsEmptyCart?: boolean }) {
   const { cart } = useSwell();
   const { count, confirmedAdds, run, pending, lastAction } = useCartActivity();
   const [message, setMessage] = useState("");
@@ -61,8 +61,12 @@ export default function CartBadge() {
         setMessage("Your cart changed. Try checkout again.");
         return;
       }
-      if (!full?.item_quantity || !full.items?.length || full.order_id || full.status === "converted") {
-        setMessage("There are no items to check out.");
+      if (full?.order_id || full?.status === "converted") {
+        setMessage("This cart has already been checked out.");
+        return;
+      }
+      if (!full?.item_quantity || !full.items?.length) {
+        setMessage("Your cart is empty.");
         return;
       }
       if (cart.getSummary()?.id !== full.id) {
@@ -98,7 +102,7 @@ export default function CartBadge() {
         <span aria-hidden="true">→</span>
         <span className="sr-only">Open checkout</span>
       </button>
-      <p className="cart-feedback" role="status">{lastAction === "checkout" && message}</p>
+      <p className={showsEmptyCart && message === "Your cart is empty." ? "sr-only" : "cart-feedback"} role="status">{lastAction === "checkout" && message}</p>
     </div>
   );
 }

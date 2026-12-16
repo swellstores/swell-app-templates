@@ -16,29 +16,30 @@ export default async function CatalogAndCart() {
     return null;
   });
 
+  const listed = (products?.results ?? []).flatMap(product => {
+    const slug = product.slug || product.id;
+    return slug ? [{ product, slug }] : [];
+  });
+
   return (
     <>
-      <Card title="Read the catalog" file="components/catalog-card.tsx">
+      <Card title="Browse products" file="components/catalog-card.tsx">
         {!products ? (
           <p>The catalog could not be loaded. Please try again.</p>
         ) : products.count === 0 ? (
-          <p>No products yet. Add one in the Swell dashboard to see it here.</p>
+          <p>No products yet.</p>
         ) : (
           <>
-            <p>{products.count} {products.count === 1 ? "product" : "products"} in this store, read on the server.</p>
+            {listed.length < products.count && <p>Showing {listed.length} of {products.count} products.</p>}
             <ul className="catalog-list">
-              {products.results.map(product => {
-                const slug = product.slug || product.id;
-                if (!slug) return null;
-                return (
-                  <li key={slug}>
-                    <Link prefetch={false} href={productUrl(slug)}>
-                      <SwellImage src={product.images?.[0]?.file?.url} alt="" name={product.name} width={32} />
-                      <span>{product.name}</span>
-                    </Link>
-                  </li>
-                );
-              })}
+              {listed.map(({ product, slug }) => (
+                <li key={slug}>
+                  <Link prefetch={false} href={productUrl(slug)}>
+                    <SwellImage src={product.images?.[0]?.file?.url} alt="" name={product.name} width={32} />
+                    <span>{product.name}</span>
+                  </Link>
+                </li>
+              ))}
             </ul>
           </>
         )}
