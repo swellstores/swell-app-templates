@@ -247,9 +247,23 @@ export async function verifyAstroTemplate(origin, asset, browser, mock) {
   // Another tab can write before this page has imported the SDK.
   const secondTab = await context.newPage();
   await secondTab.goto(`${origin}/products/mug`);
-  await secondTab.getByRole('button', { name: 'Add to cart' }).click();
-  await secondTab.getByText('Added to cart.').waitFor();
+  // A third tab has received the count in HTML but has not installed its storage listener.
+  const reader = await context.newPage();
+  const scripts = Promise.withResolvers();
+  await reader.route('**/*.js', async route => {
+    await scripts.promise;
+    await route.continue();
+  });
+  try {
+    await reader.goto(origin, { waitUntil: 'commit' });
+    await reader.locator('.cart:disabled .count').filter({ hasText: /^2$/ }).waitFor({ timeout: 5000 });
+    await secondTab.getByRole('button', { name: 'Add to cart' }).click();
+    await secondTab.getByText('Added to cart.').waitFor();
+  } finally { scripts.resolve(); }
   await page.waitForFunction(() => document.querySelector('.count').textContent === '');
+  await reader.locator('.cart:enabled').waitFor();
+  assert.equal(await reader.locator('.count').innerText(), '');
+  await reader.close();
   await secondTab.close();
   assert.equal(state.carts.get(session).item_quantity, 3);
 

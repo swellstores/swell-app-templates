@@ -46,9 +46,20 @@ function invalidate() {
   if (form?.dataset.state === "added" && formStatus) formStatus.textContent = "";
   if (form?.dataset.state === "unconfirmed" && formStatus) formStatus.textContent = reloadMessage;
 }
-window.addEventListener("storage", (event) => {
-  if (!event.key || event.key.startsWith("swell:cart-change:")) invalidate();
-});
+if (config) {
+  const url = config.url?.replace(/\/+$/, "") ?? `https://${config.storeId}.swell.store`;
+  const changeKey = "swell:cart-change:" + JSON.stringify([config.storeId, config.publicKey, url]);
+  window.addEventListener("storage", (event) => {
+    if (!event.key || event.key === changeKey) invalidate();
+  });
+  // swell-js records [time, nonce] even if this script has not loaded yet.
+  try {
+    const saved = localStorage.getItem(changeKey);
+    if (saved && JSON.parse(saved)[0] >= performance.timeOrigin) invalidate();
+  } catch {
+    // Storage is optional.
+  }
+}
 window.addEventListener("pagehide", invalidate);
 
 async function restoreAfterCheckout(event: PageTransitionEvent) {
@@ -68,16 +79,25 @@ async function checkout(event: MouseEvent, status: HTMLElement) {
   const start = revision;
   status.textContent = "Opening checkout…";
   try {
-    const cart = await (await swell()).cart.get();
+    const { cart } = await swell();
+    const full = await cart.get();
     if (revision !== start) {
       status.textContent = "Your cart changed. Try checkout again.";
       return;
     }
-    if (!cart || !cart.item_quantity || !cart.items?.length || cart.order_id || cart.status === "converted") {
+    if (full === null || full?.order_id || full?.status === "converted" || (full?.item_quantity === 0 && !full.items?.length)) {
       status.textContent = "There are no items to check out.";
       return;
     }
-    const url = cart.checkout_url && URL.canParse(cart.checkout_url) ? new URL(cart.checkout_url) : undefined;
+    if (!full?.id || !full.item_quantity || !full.items?.length) {
+      status.textContent = "The cart could not be loaded. Please try again.";
+      return;
+    }
+    if (cart.getSummary()?.id !== full.id) {
+      status.textContent = "Your cart changed. Try checkout again.";
+      return;
+    }
+    const url = full.checkout_url && URL.canParse(full.checkout_url) ? new URL(full.checkout_url) : undefined;
     if (!url || !["https:", "http:"].includes(url.protocol) || url.username || url.password) {
       status.textContent = "Checkout is unavailable. Please try again.";
       return;
