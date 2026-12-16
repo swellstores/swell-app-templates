@@ -1,11 +1,11 @@
 "use client";
 
 import { useState, type FormEvent } from "react";
-import { useAddToCart } from "@/components/use-add-to-cart";
+import { useCart } from "@/components/swell-provider";
 import { type cartProduct, money } from "@/lib/cart-product";
 
 export default function ProductForm({ product }: { product: ReturnType<typeof cartProduct> }) {
-  const { addItem, pending, message } = useAddToCart();
+  const { addItem, pending, addingId } = useCart();
   const [values, setValues] = useState(() => product.options.map(option => option.required ? option.values[0].name : ""));
   const [quantity, setQuantity] = useState(String(product.minimum));
   const chosen = product.options.map((option, i) => option.values.find(value => value.name === values[i]));
@@ -29,12 +29,12 @@ export default function ProductForm({ product }: { product: ReturnType<typeof ca
     const units = Number(quantity);
     if (!Number.isSafeInteger(units) || units < product.minimum || units % product.increment !== 0) return;
     const options = product.options.flatMap((option, i) => values[i] ? [{ name: option.name, value: values[i] }] : []);
-    void addItem({ product_id: product.id, quantity: units, options });
+    void addItem(product, units, options);
   }
 
   return (
     <>
-      {price != null && !missing && (
+      {product.price !== null && price != null && !missing && (
         <p className="product-price">
           {money(price + extras, product.currency)}
           {original != null && original > price && <s><span className="sr-only">Was </span>{money(original + extras, product.currency)}</s>}
@@ -74,9 +74,9 @@ export default function ProductForm({ product }: { product: ReturnType<typeof ca
         )}
         <button className="buy-button" disabled={pending || soldOut || Boolean(unavailable)} type="submit"
           onClick={(event) => { if (event.detail > 1) event.preventDefault(); }}>
-          {unavailable ? "Not available" : soldOut ? "Sold out" : "Add to cart"}
+          {unavailable ? "Not available" : soldOut ? "Sold out" : addingId === product.id ? "Adding…" : "Add to cart"}
         </button>
-        <p className="cart-feedback" role="status">{unavailable || message}</p>
+        <p className="cart-feedback" role="status">{unavailable}</p>
       </form>
     </>
   );

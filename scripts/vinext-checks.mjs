@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { verifyCartNavigation } from './cart-navigation-checks.mjs';
 import { verifyPurchaseOptions, verifyQuickAdd } from './purchase-checks.mjs';
 
 // Every tag becomes a space, so an emphasized word is followed by one: "a visitor ."
@@ -110,6 +111,7 @@ export async function verifyVinextTemplate(origin, asset, browser, mock) {
   assert(!otherPage.includes('Fixture User'));
 
   await verifyCartJourney(origin, browser, mock);
+  await verifyCartNavigation(origin, browser, mock);
 }
 
 function waitForCount(page, quantity) {
@@ -267,7 +269,7 @@ async function verifyCartJourney(origin, browser, mock) {
       await page.getByText('Checkout is unavailable. Please try again.').waitFor();
     }
     cart.checkout_url = url;
-    for (const blocked of [null, { ...cart, item_quantity: 0 }, { ...cart, status: 'converted' }, { ...cart, order_id: 'placed' }]) {
+    for (const blocked of [null, { ...cart, item_quantity: 0, items: [] }, { ...cart, status: 'converted' }, { ...cart, order_id: 'placed' }]) {
       state.carts.set(session, blocked);
       await checkout.click();
       const notice = blocked?.order_id || blocked?.status === 'converted' ? 'This cart has already been checked out.' : 'Your cart is empty.';
@@ -316,24 +318,7 @@ async function verifyCartJourney(origin, browser, mock) {
     state.failCatalog = false;
     await page.reload({ waitUntil: 'networkidle' });
     const latest = state.carts.get(session);
-    // Stop a pending document navigation in Chromium, then retry from the same page.
-    latest.checkout_url = mock.origin + '/checkout/slow';
-    const releaseNavigation = Promise.withResolvers();
-    await page.route(latest.checkout_url, async (route) => {
-      await releaseNavigation.promise;
-      await route.abort('aborted').catch(() => {});
-    }, { times: 1 });
-    const slowRequest = page.waitForRequest(latest.checkout_url);
-    await checkout.evaluate(el => el.click());
-    try {
-      await slowRequest;
-      const cdp = await context.newCDPSession(page);
-      await cdp.send('Page.stopLoading');
-      await cdp.detach();
-    } finally { releaseNavigation.resolve(); }
-    await page.getByText('Checkout was canceled. You can try again.').waitFor();
-    assert.equal(await add.isEnabled(), true);
-    assert.equal(await checkout.isEnabled(), true);
+    // Repeated Back and Forward can revisit checkout without another click.
     latest.checkout_url = page.url() + '#checkout';
     await checkout.click();
     await page.waitForURL(latest.checkout_url);
