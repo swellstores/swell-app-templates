@@ -31,7 +31,7 @@ const minimum = Math.ceil((product.quantity_min || 1) / increment) * increment;
     <h1 class:list={["title", { long: (product.name?.length ?? 0) > 40 }]}>{product.name}</h1>
     {missing ? <p class="price" hidden /> : <Price of={variant ?? product} currency={product.currency} />}
 
-    {/* src/scripts/cart.ts adds the item in the browser and sets data-state: idle, pending, added, refused.
+    {/* src/scripts/cart.ts adds the item in the browser and sets data-state: idle, pending, added, refused, unconfirmed.
         Without the script the form does nothing, so it has no action to post to. */}
     <form class="buy" data-product={product.id} data-state="idle">
       {!refusal && <Options product={product} />}

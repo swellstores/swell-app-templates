@@ -47,25 +47,6 @@ for (const name of templates) {
   try {
     await fs.cp(path.join(repository, name), cwd, { recursive: true,
       filter: (source) => !['node_modules', 'dist', '.wrangler', '.vinext', '.next', '.astro', '.env', 'worker-configuration.d.ts', 'next-env.d.ts'].includes(path.basename(source)) && !source.endsWith('.tsbuildinfo') });
-    // Local experiment tarballs must retain their source-relative meaning in a clean copy.
-    const originalManifest = JSON.parse(await fs.readFile(path.join(cwd, 'package.json'), 'utf8'));
-    const localDependencies = Object.values({ ...originalManifest.dependencies, ...originalManifest.devDependencies })
-      .filter((value) => value.startsWith('file:') && !path.isAbsolute(value.slice(5)));
-    // npm can satisfy a missing tarball from its cache even when a fresh install would fail.
-    for (const value of localDependencies) {
-      await fs.access(path.join(cwd, value.slice(5))).catch(() => {
-        throw new Error(`${name} is missing ${value}. Stage the local SDK packages as described in CONTRIBUTING.md.`);
-      });
-    }
-    for (const file of ['package.json', 'package-lock.json', 'bun.lock', 'scripts/managed-manifest.json']) {
-      const target = path.join(cwd, file);
-      let source = await fs.readFile(target, 'utf8').catch(() => null);
-      if (source === null) continue;
-      for (const value of localDependencies) {
-        source = source.replaceAll(value.slice(5), path.resolve(repository, name, value.slice(5)));
-      }
-      await fs.writeFile(target, source);
-    }
     if (name === 'react-storefront') await run(['install', '--frozen-lockfile'], cwd, 'bun');
     else await run(['ci', '--no-fund', '--no-audit'], cwd);
     await fs.mkdir(path.join(cwd, 'public'), { recursive: true });
