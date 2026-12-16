@@ -174,6 +174,9 @@ async function verifyCartJourney(origin, browser, mock) {
     assert.match(await page.locator('.product-price').innerText(), /\$27.00/);
     await page.getByLabel('Gift wrap').selectOption('');
     await page.getByLabel('Quantity').fill('2');
+    await size.getByLabel('XL', { exact: true }).check();
+    await size.getByLabel('M', { exact: true }).check();
+    assert.equal(await page.getByLabel('Quantity').inputValue(), '2', 'looking at a sold-out size preserves quantity');
     await add.press('Enter');
     await waitForCount(page, 2);
     const added = state.requests.find((r) => r.method === 'POST');
@@ -292,6 +295,18 @@ async function verifyCartJourney(origin, browser, mock) {
     await waitForCount(page, 7);
     assert.deepEqual(calls(), ['POST /api/cart/items', 'GET /api/cart', 'POST /api/cart/items']);
 
+    // A successful HTTP status with a partial cart is also an uncertain write.
+    await page.route(mock.origin + '/api/cart/items', async (route) => {
+      const response = await route.fetch();
+      const { id } = await response.json();
+      await route.fulfill({ response, json: { id } });
+    }, { times: 1 });
+    state.requests.length = 0;
+    await add.click();
+    await page.getByText('The add could not be confirmed.', { exact: false }).waitFor();
+    assert.deepEqual(calls(), ['POST /api/cart/items', 'GET /api/cart']);
+    assert.equal(await badge.innerText(), '8');
+
     state.failCatalog = true;
     state.requests.length = 0;
     await add.click();
@@ -357,6 +372,30 @@ async function verifyCartJourney(origin, browser, mock) {
     await page.reload({ waitUntil: 'networkidle' });
     await page.getByText('No products available to add.', { exact: true }).waitFor();
     assert.equal(await badge.innerText(), '');
+    withSummary = true;
+    state.catalog = [
+      { id: 'bulk', slug: 'pack', name: 'Pairs', quantity_min: 3, quantity_inc: 2 },
+      { id: 'no-sizes', slug: 'no-sizes', name: 'Unavailable sizes', price: 20,
+        options: [{ name: 'Size', variant: true, values: [{ id: 'm', name: 'M' }] }],
+        variants: { count: 0, results: [] } },
+    ];
+    await page.goto(origin + '/products/no-sizes', { waitUntil: 'networkidle' });
+    await page.getByText('This combination is unavailable.').waitFor();
+    assert.equal(await page.getByRole('button', { name: 'Not available' }).isDisabled(), true);
+    assert.equal(await page.locator('.product-price').count(), 0);
+
+    await page.goto(origin + '/products/pack', { waitUntil: 'networkidle' });
+    const quantity = page.getByLabel('Quantity');
+    assert.equal(await quantity.inputValue(), '4', 'the cart rounds up to the next whole pack');
+    state.requests.length = 0;
+    await quantity.fill('5');
+    await add.click();
+    assert.equal(await quantity.evaluate(input => input.validity.stepMismatch), true);
+    await quantity.fill('6');
+    await add.click();
+    await waitForCount(page, 6);
+    assert.deepEqual(calls(), ['POST /api/cart/items']);
+    assert.equal(state.requests.find(r => r.method === 'POST').body.quantity, 6);
     assert.deepEqual(errors, []);
   } finally {
     await context.close();

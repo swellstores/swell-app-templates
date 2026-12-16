@@ -7,11 +7,12 @@ import { type cartProduct, money } from "@/lib/cart-product";
 export default function ProductForm({ product }: { product: ReturnType<typeof cartProduct> }) {
   const { addItem, pending, message } = useAddToCart();
   const [values, setValues] = useState(() => product.options.map(option => option.required ? option.values[0].name : ""));
+  const [quantity, setQuantity] = useState(String(product.minimum));
   const chosen = product.options.map((option, i) => option.values.find(value => value.name === values[i]));
-  const variantIds = chosen.flatMap((value, i) => product.options[i].variant && value?.id ? [value.id] : []);
+  const variantIds = chosen.flatMap((value, i) => product.options[i].variant ? [value?.id] : []);
   const variant = product.variants?.find(entry =>
     entry.ids.length === variantIds.length && entry.ids.every(id => variantIds.includes(id)));
-  const missing = Boolean(product.variants?.length && !variant && product.options.some(option => option.variant));
+  const missing = variantIds.length > 0 && !variant;
   const unavailable = product.unavailable || (missing ? "This combination is unavailable." : "");
   const soldOut = variant?.soldOut ?? product.soldOut;
   const price = variant?.price ?? product.price;
@@ -25,10 +26,10 @@ export default function ProductForm({ product }: { product: ReturnType<typeof ca
   function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (soldOut || unavailable) return;
-    const quantity = Number(new FormData(event.currentTarget).get("quantity"));
-    if (!Number.isSafeInteger(quantity) || quantity < product.minimum) return;
+    const units = Number(quantity);
+    if (!Number.isSafeInteger(units) || units < product.minimum || units % product.increment !== 0) return;
     const options = product.options.flatMap((option, i) => values[i] ? [{ name: option.name, value: values[i] }] : []);
-    void addItem({ product_id: product.id, quantity, options });
+    void addItem({ product_id: product.id, quantity: units, options });
   }
 
   return (
@@ -68,7 +69,7 @@ export default function ProductForm({ product }: { product: ReturnType<typeof ca
         {!unavailable && !soldOut && (
           <label className="form-field">Quantity
             <input disabled={pending} name="quantity" type="number" min={product.minimum} step={product.increment}
-              defaultValue={product.minimum} required />
+              value={quantity} onChange={event => setQuantity(event.target.value)} required />
           </label>
         )}
         <button className="buy-button" disabled={pending || soldOut || Boolean(unavailable)} type="submit">

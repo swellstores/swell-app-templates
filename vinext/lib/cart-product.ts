@@ -60,9 +60,12 @@ export function cartProduct(product: Product) {
     original: variant.orig_price,
     soldOut: variant.active === false || soldOut(product, variant),
   }));
+  // The cart rounds up to a multiple of the increment, including the first pack.
+  const increment = product.quantity_inc || 1;
+  const minimum = Math.ceil((product.quantity_min || 1) / increment) * increment;
   return {
     id: product.id, currency: product.currency, price: product.price, original: product.orig_price,
     soldOut: soldOut(product), unavailable: purchaseIssue(product), options, variants,
-    minimum: product.quantity_min || 1, increment: product.quantity_inc || 1,
+    minimum, increment,
   };
 }
