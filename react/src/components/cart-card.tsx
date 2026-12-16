@@ -7,14 +7,14 @@ import { useAddToCart } from './use-add-to-cart'
 
 export default function CartCard({ item, loading }: { item?: DemoItem; loading: boolean }) {
   const { count } = useCartActivity()
-  const { addItem, pending, adding, message } = useAddToCart()
+  const { addItem, pending, adding, message } = useAddToCart(item)
   const showsEmptyCart = !item && !loading && count === 0
 
   return (
     <Card
       title="Try the cart"
       file="src/components/cart-card.tsx"
-      action={<CartBadge showsEmptyCart={showsEmptyCart} />}
+      action={<CartBadge showsEmptyCart={showsEmptyCart} productId={item?.id} />}
     >
       {loading ? (
         <p>Loading products…</p>
@@ -30,7 +30,9 @@ export default function CartCard({ item, loading }: { item?: DemoItem; loading: 
               className="primary"
               type="button"
               disabled={pending}
-              onClick={() => addItem({ product_id: item.id, quantity: 1 })}
+              onClick={(event) => {
+                if (event.detail <= 1) void addItem({ quantity: 1 })
+              }}
             >
               {adding ? 'Adding…' : 'Add to cart'}
             </button>

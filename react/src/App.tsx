@@ -28,6 +28,7 @@ function App() {
   if (!connection)
     return (
       <main>
+        <title>Swell app</title>
         <p role="status">Connecting to Swell…</p>
       </main>
     )

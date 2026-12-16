@@ -15,12 +15,12 @@ export default function ProductPage({ slug }: { slug: string }) {
 
   return (
     <>
-      <title>{product?.name || 'Product'} · Swell app</title>
+      <title>{`${product?.name || 'Product'} · Swell app`}</title>
       <nav className="product-nav" aria-label="Store">
         <StoreLink href="/">
           <span aria-hidden="true">←</span> Catalog
         </StoreLink>
-        <CartBadge />
+        <CartBadge productId={product?.id} />
       </nav>
       {!result ? (
         <p role="status">Loading product…</p>

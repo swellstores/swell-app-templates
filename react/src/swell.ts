@@ -42,14 +42,14 @@ export function useLoadOnce<T>(load: () => Promise<T>) {
   return result
 }
 
-export type CartAction = 'add' | 'checkout'
+export type CartAction = { kind: 'add'; id: string; name: string; message?: string } | { kind: 'checkout' }
 export const CartContext = createContext<{
   count?: number
   confirmedAdds: number
-  confirmAdd: () => void
   pending: boolean
   lastAction?: CartAction
-  run: (kind: CartAction, action: () => Promise<void>) => Promise<void>
+  run: (action: CartAction, task: () => Promise<string | void>) => Promise<void>
+  reconcileAdd: () => Promise<string>
   openCheckout: (url: string) => void
 } | null>(null)
 

@@ -3,7 +3,7 @@ import { useAddToCart } from './use-add-to-cart'
 import { type cartProduct, money } from '../cart-product'
 
 export default function ProductForm({ product }: { product: ReturnType<typeof cartProduct> }) {
-  const { addItem, pending, adding, message } = useAddToCart()
+  const { addItem, pending, adding, message } = useAddToCart(product)
   const [values, setValues] = useState(() =>
     product.options.map((option) => (option.required ? option.values[0].name : '')),
   )
@@ -38,7 +38,7 @@ export default function ProductForm({ product }: { product: ReturnType<typeof ca
     const units = Number(quantity)
     if (!Number.isSafeInteger(units) || units < product.minimum || units % product.increment !== 0) return
     const options = product.options.flatMap((option, i) => (values[i] ? [{ name: option.name, value: values[i] }] : []))
-    void addItem({ product_id: product.id, quantity: units, options })
+    void addItem({ quantity: units, options })
   }
 
   return (
@@ -125,7 +125,14 @@ export default function ProductForm({ product }: { product: ReturnType<typeof ca
               </div>
             </div>
           )}
-          <button className="buy-button" disabled={pending || soldOut || Boolean(unavailable)} type="submit">
+          <button
+            className="buy-button"
+            disabled={pending || soldOut || Boolean(unavailable)}
+            type="submit"
+            onClick={(event) => {
+              if (event.detail > 1) event.preventDefault()
+            }}
+          >
             {unavailable ? 'Not available' : soldOut ? 'Sold out' : adding ? 'Adding…' : 'Add to cart'}
           </button>
         </div>

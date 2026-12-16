@@ -1,14 +1,16 @@
 import { useEffect, useRef, useState } from 'react'
 import { useCartActivity, useSwell } from '../swell'
 
-export default function CartBadge({ showsEmptyCart = false }: { showsEmptyCart?: boolean }) {
+export default function CartBadge({ showsEmptyCart = false, productId }: { showsEmptyCart?: boolean; productId?: string }) {
   const { cart } = useSwell()
   const { count, confirmedAdds, run, pending, lastAction, openCheckout } = useCartActivity()
   const [message, setMessage] = useState('')
   const openedCheckout = useRef(false)
   const revision = useRef(0)
 
-  const opening = pending && lastAction === 'checkout'
+  const opening = pending && lastAction?.kind === 'checkout'
+  // The form shows its own result. After navigation keep it with the cart.
+  const other = lastAction?.kind === 'add' && lastAction.id !== productId ? lastAction : undefined
   const counter = useRef<HTMLSpanElement>(null)
   const lastAnimatedAdd = useRef(confirmedAdds)
 
@@ -39,7 +41,10 @@ export default function CartBadge({ showsEmptyCart = false }: { showsEmptyCart?:
       revision.current++
     }
     const onStorage = (event: StorageEvent) => {
-      if (!event.key || event.key.startsWith('swell:cart-change:')) invalidate()
+      if (!event.key || event.key.startsWith('swell:cart-change:')) {
+        invalidate()
+        setMessage('')
+      }
     }
     window.addEventListener('pagehide', invalidate)
     window.addEventListener('storage', onStorage)
@@ -92,7 +97,7 @@ export default function CartBadge({ showsEmptyCart = false }: { showsEmptyCart?:
         type="button"
         disabled={pending}
         onClick={(event) => {
-          if (event.detail <= 1) void run('checkout', checkout)
+          if (event.detail <= 1) void run({ kind: 'checkout' }, checkout)
         }}
         title="Open checkout"
       >
@@ -109,7 +114,10 @@ export default function CartBadge({ showsEmptyCart = false }: { showsEmptyCart?:
         className={opening || (showsEmptyCart && message === 'Your cart is empty.') ? 'sr-only' : 'cart-feedback'}
         role="status"
       >
-        {opening ? 'Opening checkout…' : lastAction !== 'add' && message}
+        {opening && 'Opening checkout…'}
+        {other && pending && `Adding ${other.name}…`}
+        {other?.message && `${other.name} — ${other.message}`}
+        {!opening && lastAction?.kind !== 'add' && message}
       </p>
     </div>
   )

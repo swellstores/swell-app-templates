@@ -180,7 +180,91 @@ export async function verifyReactTemplate(origin, asset, browser, mock) {
   for (const body of await Promise.all(bodies)) assert(!body.includes('private-sentinel'), 'the access token must never reach the browser');
   assert.deepEqual(errors, []);
   await verifyCartJourney(origin, browser, mock, 'react');
+  await verifyAddFeedback(origin, browser, mock);
   await verifyMobile(origin, browser, mock);
+}
+
+// On an HTTP preview the Worker count can outlive an unknown SDK snapshot.
+async function verifyAddFeedback(origin, browser, mock) {
+  const { state } = mock;
+  state.requests.length = 0;
+  state.catalog = [
+    { id: 'hat', slug: 'hat', name: 'Beanie' },
+    { id: 'top', slug: 'top', name: 'Hoodie' },
+  ];
+  const page = await browser.newPage({ viewport: { width: 375, height: 812 } });
+  const add = page.getByRole('button', { name: 'Add to cart' });
+  const cartCalls = () => state.requests.filter(r => r.url.pathname.startsWith('/api/cart')).map(r => r.method);
+  try {
+    await page.addInitScript(() => Object.defineProperty(crypto, 'subtle', { value: undefined }));
+    await page.route(origin + '/app-api/config', async route => {
+      const headers = await route.request().allHeaders();
+      await route.continue({ headers: { ...headers, ...mock.storefrontHeaders(headers.cookie) } });
+    });
+    await page.goto(origin);
+    await add.click();
+    await waitForCount(page, 1);
+    await page.reload();
+    await waitForCount(page, 1);
+    assert.deepEqual(cartCalls(), ['POST']);
+
+    // Leave the form before a refusal. Only the original item is being added.
+    state.refuse = { quantity: { message: 'Only one left.' } };
+    const release = Promise.withResolvers();
+    await page.route(mock.origin + '/api/cart/items', async route => {
+      const response = await route.fetch();
+      await release.promise;
+      await route.fulfill({ response });
+    }, { times: 1 });
+    try {
+      await add.click();
+      await page.getByRole('link', { name: 'Hoodie' }).click();
+      await page.getByRole('heading', { name: 'Hoodie' }).waitFor();
+      assert.equal(await page.title(), 'Hoodie · Swell app');
+      assert.equal(await page.locator('head title').count(), 1);
+      assert(await add.isDisabled());
+      await page.getByText('Adding Beanie…').waitFor();
+    } finally { release.resolve(); }
+    await page.getByText('Beanie — Only one left.').waitFor();
+    await page.goBack();
+    await page.getByText('Only one left.', { exact: true }).waitFor();
+    assert.equal(await page.title(), 'Swell app · React + Vite');
+    assert.deepEqual(cartCalls(), ['POST', 'POST']);
+    state.refuse = null;
+
+    // A write can succeed even when neither the reply nor the recovery read arrives.
+    // Start from the Worker count again, without a previous refusal in the SDK queue.
+    state.requests.length = 0;
+    await page.reload();
+    await waitForCount(page, 1);
+    assert.deepEqual(cartCalls(), []);
+    await page.route(mock.origin + '/api/cart/items', async route => {
+      await route.fetch();
+      await route.abort('failed');
+    }, { times: 1 });
+    const recovery = Promise.withResolvers();
+    await page.route(mock.origin + '/api/cart', async route => {
+      await route.fetch();
+      await recovery.promise;
+      await route.abort('failed');
+    }, { times: 1 });
+    try {
+      await add.click();
+      await page.locator('[data-cart-count]:empty').waitFor({ state: 'attached', timeout: 5000 });
+      assert(await page.getByRole('button', { name: 'Adding…' }).isDisabled());
+    } finally { recovery.resolve(); }
+    await page.getByText(/Reload the page before adding again/).waitFor({ timeout: 5000 });
+    assert.equal(await page.locator('[data-cart-count]').textContent(), '');
+    await page.getByRole('link', { name: 'Hoodie' }).click();
+    await page.getByRole('heading', { name: 'Hoodie' }).waitFor();
+    await page.getByText(/Beanie — The cart could not be checked/).waitFor();
+    await page.reload();
+    await waitForCount(page, 2);
+    assert.deepEqual(cartCalls(), ['POST', 'GET']);
+  } finally {
+    state.refuse = null;
+    await page.close();
+  }
 }
 
 // A real deep link works after reload. Long text and images must fit on a phone.
@@ -208,6 +292,7 @@ async function verifyMobile(origin, browser, mock) {
     assert(await fits());
     await link.press('Enter');
     await page.getByRole('heading', { name }).waitFor();
+    assert.equal(await page.title(), name + ' · Swell app');
     assert.equal(configurations, 1, 'in-app navigation keeps the same client');
     assert(await fits());
     assert.equal(await page.locator('.product-description a').count(), 0);
@@ -222,6 +307,7 @@ async function verifyMobile(origin, browser, mock) {
     assert.equal(configurations, 1);
     await page.goto(origin + '/products/unknown');
     await page.getByRole('heading', { name: 'Product not found.' }).waitFor();
+    assert.equal(await page.title(), 'Product · Swell app');
     await page.getByRole('link', { name: 'Catalog' }).click();
     await link.waitFor();
   } finally { await page.close(); }

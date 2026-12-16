@@ -63,16 +63,32 @@ export default function SwellProvider({ connection, children }: { connection: Co
     navigating.current = true
   }
 
-  async function run(kind: CartAction, action: () => Promise<void>) {
+  async function reconcileAdd() {
+    // On HTTP the SDK can stay unknown throughout the write, so no subscription
+    // callback retires the Worker's count. Hide it before the recovery read.
+    setInitialCount(undefined)
+    const current = await cart.get().then(
+      () => cart.getSummary(),
+      () => undefined,
+    )
+    return current === undefined
+      ? 'The cart could not be checked. Reload the page before adding again.'
+      : 'The add could not be confirmed. Check the updated cart count before adding again.'
+  }
+
+  async function run(action: CartAction, task: () => Promise<string | void>) {
     if (active.current) return
     if (navigating.current) window.stop()
     navigating.current = false
     const token = Symbol()
     active.current = token
-    setLastAction(kind)
+    setLastAction(action)
     setPending(true)
     try {
-      await action()
+      const message = await task()
+      if (active.current !== token || action.kind !== 'add') return
+      if (message) setLastAction({ ...action, message })
+      else confirmAdd()
     } finally {
       if (active.current === token) {
         active.current = null
@@ -83,7 +99,7 @@ export default function SwellProvider({ connection, children }: { connection: Co
 
   return (
     <SwellContext.Provider value={client}>
-      <CartContext.Provider value={{ count, confirmedAdds, confirmAdd, pending, lastAction, run, openCheckout }}>
+      <CartContext.Provider value={{ count, confirmedAdds, pending, lastAction, run, reconcileAdd, openCheckout }}>
         {children}
       </CartContext.Provider>
     </SwellContext.Provider>

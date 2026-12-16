@@ -21,10 +21,15 @@ function canSelect(option: NonNullable<Product['options']>[number]) {
 
 function purchaseIssue(product: Product) {
   if (product.discontinued || product.stock_status === 'discontinued') return 'This product has been discontinued.'
-  if (product.purchase_options?.standard?.active === false) {
+  const purchase = product.purchase_options ?? {}
+  const { standard, subscription } = purchase
+  if (!standard && (product.delivery === 'subscription' || (subscription && subscription.active !== false))) {
+    return 'This product is sold by subscription.'
+  }
+  // With no purchase options (including {}), the cart allows a standard purchase.
+  if (standard?.active === false || (!standard && Object.keys(purchase).length > 0)) {
     return 'This product is unavailable for a one-time purchase.'
   }
-  if (product.purchase_options && !product.purchase_options.standard) return 'This product is sold by subscription.'
   if (
     product.bundle_items?.some((item) => !item.variant_id && item.product?.options?.some((option) => option.variant))
   ) {
@@ -90,6 +95,7 @@ export function cartProduct(product: Product) {
   const minimum = Math.ceil((product.quantity_min || 1) / increment) * increment
   return {
     id: product.id,
+    name: product.name,
     currency: product.currency,
     price: product.price,
     original: product.orig_price,
