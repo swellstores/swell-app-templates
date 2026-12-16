@@ -72,7 +72,8 @@ export default function ProductForm({ product }: { product: ReturnType<typeof ca
               value={quantity} onChange={event => setQuantity(event.target.value)} required />
           </label>
         )}
-        <button className="buy-button" disabled={pending || soldOut || Boolean(unavailable)} type="submit">
+        <button className="buy-button" disabled={pending || soldOut || Boolean(unavailable)} type="submit"
+          onClick={(event) => { if (event.detail > 1) event.preventDefault(); }}>
           {unavailable ? "Not available" : soldOut ? "Sold out" : "Add to cart"}
         </button>
         <p className="cart-feedback" role="status">{unavailable || message}</p>
