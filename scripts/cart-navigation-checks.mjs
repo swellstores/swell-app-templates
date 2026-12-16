@@ -124,6 +124,15 @@ async function checkNavigation(origin, browser, mock) {
     await page.locator('.cart-badge:enabled').waitFor();
     assert.equal(await feedback.textContent(), '');
 
+    // On a phone the shopper may have scrolled past the header to submit the form.
+    await page.setViewportSize({ width: 320, height: 480 });
+    await add.evaluate(button => button.scrollIntoView({ block: 'center' }));
+    state.refuse = { quantity: { message: 'Only one left.' } };
+    await add.click();
+    await feedback.filter({ hasText: 'Tee (M) — Only one left.' }).waitFor();
+    const box = await feedback.boundingBox();
+    assert(box.y >= 0 && box.y + box.height <= 480, 'the cart message must stay in view');
+
     // An add, unlike checkout, belongs to the cart even if the form has gone away.
     for (const refused of [true, false]) {
       await page.goto(product, { waitUntil: 'networkidle' });
