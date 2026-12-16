@@ -184,13 +184,15 @@ export async function verifyReactTemplate(origin, asset, browser, mock) {
   await verifyMobile(origin, browser, mock);
 }
 
-// On an HTTP preview the Worker count can outlive an unknown SDK snapshot.
+// The provider outlives the page that started an add or checkout.
 async function verifyAddFeedback(origin, browser, mock) {
   const { state } = mock;
   state.requests.length = 0;
   state.catalog = [
     { id: 'hat', slug: 'hat', name: 'Beanie' },
-    { id: 'top', slug: 'top', name: 'Hoodie' },
+    { id: 'top', slug: 'top', name: 'Hoodie',
+      options: [{ name: 'Size', variant: true, values: [{ id: 's', name: 'S' }, { id: 'm', name: 'M' }] }],
+      variants: { results: [{ option_value_ids: ['m'], price: 24 }] } },
   ];
   const page = await browser.newPage({ viewport: { width: 375, height: 812 } });
   const add = page.getByRole('button', { name: 'Add to cart' });
@@ -222,12 +224,13 @@ async function verifyAddFeedback(origin, browser, mock) {
       await page.getByRole('heading', { name: 'Hoodie' }).waitFor();
       assert.equal(await page.title(), 'Hoodie · Swell app');
       assert.equal(await page.locator('head title').count(), 1);
-      assert(await add.isDisabled());
+      await page.getByRole('radio', { name: 'M', exact: true }).waitFor();
+      assert(await page.getByRole('button', { name: 'Not available' }).isDisabled());
       await page.getByText('Adding Beanie…').waitFor();
     } finally { release.resolve(); }
     await page.getByText('Beanie — Only one left.').waitFor();
     await page.goBack();
-    await page.getByText('Only one left.', { exact: true }).waitFor();
+    await page.getByText('Beanie — Only one left.', { exact: true }).waitFor();
     assert.equal(await page.title(), 'Swell app · React + Vite');
     assert.deepEqual(cartCalls(), ['POST', 'POST']);
     state.refuse = null;
@@ -238,6 +241,8 @@ async function verifyAddFeedback(origin, browser, mock) {
     await page.reload();
     await waitForCount(page, 1);
     assert.deepEqual(cartCalls(), []);
+    await page.getByRole('link', { name: 'Hoodie' }).click();
+    await page.getByRole('radio', { name: 'M', exact: true }).check();
     await page.route(mock.origin + '/api/cart/items', async route => {
       await route.fetch();
       await route.abort('failed');
@@ -255,12 +260,36 @@ async function verifyAddFeedback(origin, browser, mock) {
     } finally { recovery.resolve(); }
     await page.getByText(/Reload the page before adding again/).waitFor({ timeout: 5000 });
     assert.equal(await page.locator('[data-cart-count]').textContent(), '');
-    await page.getByRole('link', { name: 'Hoodie' }).click();
+    await page.getByRole('link', { name: 'Catalog' }).click();
+    const warning = page.locator('.cart-badge + [role=status]').filter({ hasText: 'Hoodie (M) — The cart could not be checked' });
+    await warning.waitFor();
+    const heading = await page.getByRole('heading', { name: 'Try the cart' }).boundingBox();
+    const badge = await page.locator('.cart-badge').boundingBox();
+    assert(Math.abs(heading.y - badge.y) < 3, 'feedback must leave the cart button beside its heading');
+    await page.goBack();
     await page.getByRole('heading', { name: 'Hoodie' }).waitFor();
-    await page.getByText(/Beanie — The cart could not be checked/).waitFor();
+    assert(await page.getByRole('radio', { name: 'S', exact: true }).isChecked());
+    await page.getByText('This combination is unavailable.').waitFor();
+    await warning.waitFor();
     await page.reload();
     await waitForCount(page, 2);
     assert.deepEqual(cartCalls(), ['POST', 'GET']);
+
+    // Choosing another page while the checkout read is in flight cancels the redirect.
+    const checkout = Promise.withResolvers();
+    await page.route(mock.origin + '/api/cart', async route => {
+      const response = await route.fetch();
+      await checkout.promise;
+      await route.fulfill({ response });
+    }, { times: 1 });
+    try {
+      await page.locator('.cart-badge').click();
+      await page.getByRole('link', { name: 'Catalog' }).click();
+      await page.getByRole('heading', { name: 'Try the cart' }).waitFor();
+    } finally { checkout.resolve(); }
+    await page.locator('.cart-badge:enabled').waitFor();
+    assert.equal(page.url(), origin + '/');
+    assert.deepEqual(cartCalls(), ['POST', 'GET', 'GET']);
   } finally {
     state.refuse = null;
     await page.close();

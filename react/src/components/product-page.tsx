@@ -20,7 +20,7 @@ export default function ProductPage({ slug }: { slug: string }) {
         <StoreLink href="/">
           <span aria-hidden="true">←</span> Catalog
         </StoreLink>
-        <CartBadge productId={product?.id} />
+        <CartBadge />
       </nav>
       {!result ? (
         <p role="status">Loading product…</p>

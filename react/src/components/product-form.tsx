@@ -1,9 +1,9 @@
 import { useRef, useState, type FormEvent } from 'react'
-import { useAddToCart } from './use-add-to-cart'
+import { useCart } from '../swell'
 import { type cartProduct, money } from '../cart-product'
 
 export default function ProductForm({ product }: { product: ReturnType<typeof cartProduct> }) {
-  const { addItem, pending, adding, message } = useAddToCart(product)
+  const { addItem, pending, addingId } = useCart()
   const [values, setValues] = useState(() =>
     product.options.map((option) => (option.required ? option.values[0].name : '')),
   )
@@ -38,7 +38,7 @@ export default function ProductForm({ product }: { product: ReturnType<typeof ca
     const units = Number(quantity)
     if (!Number.isSafeInteger(units) || units < product.minimum || units % product.increment !== 0) return
     const options = product.options.flatMap((option, i) => (values[i] ? [{ name: option.name, value: values[i] }] : []))
-    void addItem({ quantity: units, options })
+    void addItem(product, units, options)
   }
 
   return (
@@ -133,7 +133,7 @@ export default function ProductForm({ product }: { product: ReturnType<typeof ca
               if (event.detail > 1) event.preventDefault()
             }}
           >
-            {unavailable ? 'Not available' : soldOut ? 'Sold out' : adding ? 'Adding…' : 'Add to cart'}
+            {unavailable ? 'Not available' : soldOut ? 'Sold out' : addingId === product.id ? 'Adding…' : 'Add to cart'}
           </button>
         </div>
         {!unavailable && !soldOut && (product.minimum > 1 || product.increment > 1) && (
@@ -143,7 +143,7 @@ export default function ProductForm({ product }: { product: ReturnType<typeof ca
           </p>
         )}
         <p className="cart-feedback" role="status">
-          {unavailable || message}
+          {unavailable}
         </p>
       </form>
     </>

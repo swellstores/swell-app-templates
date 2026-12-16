@@ -1,21 +1,14 @@
-import { useCartActivity } from '../swell'
+import { useCart } from '../swell'
 import type { DemoItem } from '../cart-product'
 import Card from './card'
 import CartBadge from './cart-badge'
 import StoreLink from './store-link'
-import { useAddToCart } from './use-add-to-cart'
 
 export default function CartCard({ item, loading }: { item?: DemoItem; loading: boolean }) {
-  const { count } = useCartActivity()
-  const { addItem, pending, adding, message } = useAddToCart(item)
-  const showsEmptyCart = !item && !loading && count === 0
+  const { count, pending, addingId, addItem, message } = useCart()
 
   return (
-    <Card
-      title="Try the cart"
-      file="src/components/cart-card.tsx"
-      action={<CartBadge showsEmptyCart={showsEmptyCart} productId={item?.id} />}
-    >
+    <Card title="Try the cart" file="src/components/cart-card.tsx" action={<CartBadge />}>
       {loading ? (
         <p>Loading products…</p>
       ) : item ? (
@@ -31,19 +24,16 @@ export default function CartCard({ item, loading }: { item?: DemoItem; loading: 
               type="button"
               disabled={pending}
               onClick={(event) => {
-                if (event.detail <= 1) void addItem({ quantity: 1 })
+                if (event.detail <= 1) void addItem(item)
               }}
             >
-              {adding ? 'Adding…' : 'Add to cart'}
+              {addingId === item.id ? 'Adding…' : 'Add to cart'}
             </button>
           )}
         </>
       ) : (
-        <p>{showsEmptyCart ? 'Your cart is empty.' : 'No products available to add.'}</p>
+        !message && <p>{count === 0 ? 'Your cart is empty.' : 'No products available to add.'}</p>
       )}
-      <p className="cart-feedback" role="status">
-        {message}
-      </p>
     </Card>
   )
 }

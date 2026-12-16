@@ -38,7 +38,8 @@ The code and this table are the starting points for extending the app:
 | Read the catalog in the browser | `src/components/catalog-card.tsx` |
 | Add a single product from the catalog | `src/components/cart-card.tsx` |
 | Choose a variant and quantity | `src/components/product-page.tsx`, `src/components/product-form.tsx` |
-| Display the count and open hosted checkout | `src/components/cart-badge.tsx` |
+| Display the count and the last cart message | `src/components/cart-badge.tsx` |
+| Add items and open hosted checkout | `src/components/swell-provider.tsx` |
 | Recognize store users and read private Backend data | `getStoreUser` in `worker/index.ts`, `src/components/store-user-card.tsx` |
 | Add a public endpoint or store-user-only POST | `getHello` and `postHello` in `worker/index.ts` |
 | Configure the browser's `swell-js` client | `getConfig` in `worker/index.ts`, `src/App.tsx`, `src/components/swell-provider.tsx` |
@@ -46,7 +47,9 @@ The code and this table are the starting points for extending the app:
 
 `worker/swell.ts` verifies the context once per request. Keep credentials and the raw context in the Worker. The private, uncached `/app-api/config` response contains public configuration from `getStorefrontConfig` and an optional cart observation from `getStorefrontCartSeed`. A new storefront requests `storefront.context: "summary"`. The badge shows “Cart” alone when the count is unknown.
 
-The home page reads three products once. The middle card adds a named single item or links to the product page for choices. Both views request lazy sessions on catalog reads. Changes to the cart update the badge through `cart.subscribe`. On a checkout click the badge reads the full cart and follows its current `checkout_url`. If an add reply is lost or incomplete, `useAddToCart` checks the cart once before the shopper decides whether to add again.
+The home page reads three products once. The middle card adds a single item or links to the product page for choices. Both views request lazy sessions on catalog reads.
+
+Use `const { addItem, checkout, pending } = useCart()` from `src/swell.ts` in a component. Call `addItem(product)` for one unit or `addItem(product, quantity, options)` for a selection. Disable the controls while `pending` is true. The provider keeps the selection with the cart message across page changes. It checks the cart once after a lost reply and leaves any retry to the shopper. On click, `checkout()` reads the full cart and opens its current `checkout_url`.
 
 - **Storefront API:** call `useSwell()` from `src/swell.ts` in a component for
   products, cart, account and checkout. It works on the visitor's session

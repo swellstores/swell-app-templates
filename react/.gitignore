@@ -29,5 +29,3 @@ dist-ssr
 !.dev.vars.example
 .env*
 !.env.example
-
-/local-sdk/

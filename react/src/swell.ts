@@ -1,5 +1,5 @@
 import { createContext, useContext, useEffect, useRef, useState } from 'react'
-import type { StorefrontCartSeed } from 'swell-js'
+import type { CartItemOptions, Product, StorefrontCartSeed } from 'swell-js'
 import { createClient, type StorefrontClient, type StorefrontConfig } from 'swell-js/storefront'
 
 export const Navigate = createContext<(path: string) => void>(() => {})
@@ -42,19 +42,24 @@ export function useLoadOnce<T>(load: () => Promise<T>) {
   return result
 }
 
-export type CartAction = { kind: 'add'; id: string; name: string; message?: string } | { kind: 'checkout' }
+export type AddItem = (
+  product: Pick<Product, 'id' | 'name'>,
+  quantity?: number,
+  options?: CartItemOptions[],
+) => Promise<void>
+
 export const CartContext = createContext<{
   count?: number
   confirmedAdds: number
   pending: boolean
-  lastAction?: CartAction
-  run: (action: CartAction, task: () => Promise<string | void>) => Promise<void>
-  reconcileAdd: () => Promise<string>
-  openCheckout: (url: string) => void
+  addingId?: string
+  message: string
+  addItem: AddItem
+  checkout: () => Promise<void>
 } | null>(null)
 
-export function useCartActivity() {
-  const activity = useContext(CartContext)
-  if (!activity) throw new Error('useCartActivity() needs SwellProvider')
-  return activity
+export function useCart() {
+  const cart = useContext(CartContext)
+  if (!cart) throw new Error('useCart() needs SwellProvider')
+  return cart
 }
