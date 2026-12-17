@@ -263,9 +263,12 @@ async function verifyAddFeedback(origin, browser, mock) {
     await page.getByRole('link', { name: 'Catalog' }).click();
     const warning = page.locator('.cart-badge + [role=status]').filter({ hasText: 'Hoodie (M) — The cart could not be checked' });
     await warning.waitFor();
-    const heading = await page.getByRole('heading', { name: 'Try the cart' }).boundingBox();
-    const badge = await page.locator('.cart-badge').boundingBox();
-    assert(Math.abs(heading.y - badge.y) < 3, 'feedback must leave the cart button beside its heading');
+    // The catalog above can finish loading and move the whole card between two Playwright calls.
+    const aligned = await page.getByRole('heading', { name: 'Try the cart' }).evaluate(heading => {
+      const badge = heading.closest('header')?.querySelector('.cart-badge');
+      return badge && Math.abs(heading.getBoundingClientRect().top - badge.getBoundingClientRect().top) < 3;
+    });
+    assert(aligned, 'feedback must leave the cart button beside its heading');
     await page.goBack();
     await page.getByRole('heading', { name: 'Hoodie' }).waitFor();
     assert(await page.getByRole('radio', { name: 'S', exact: true }).isChecked());
