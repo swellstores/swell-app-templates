@@ -141,8 +141,10 @@ export async function verifyReactTemplate(origin, asset, browser, mock) {
   state.requests.length = 0;
   await page.reload();
   await badge(page, '1');
+  const issued = (await page.context().cookies()).find(({ name }) => name === 'swell-session');
+  assert(issued?.value);
   const sessions = new Set(state.requests.filter((request) => request.url.pathname.startsWith('/api/')).map((request) => request.headers['x-session']));
-  assert.deepEqual([...sessions], ['issued-session'], 'the browser must keep the session the API issued');
+  assert.deepEqual([...sessions], [decodeURIComponent(issued.value)], 'the browser must keep the session the API issued');
   // The endpoint link leaves the page in place: the dashboard shows the app in a frame.
   const apiRoute = page.getByRole('link', { name: 'API route /app-api/hello' });
   assert.equal(await apiRoute.getAttribute('href'), '/app-api/hello');

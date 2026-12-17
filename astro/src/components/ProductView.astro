@@ -1,0 +1,118 @@
+---
+// A product's page: pictures beside the name, the price, Add to cart and the description.
+import type { Product } from "swell-js";
+import { firstVariant, soldOut, unsellable } from "../lib/product";
+import Gallery from "./Gallery.astro";
+import Options from "./Options.astro";
+import Price from "./Price.astro";
+
+interface Props {
+  product: Product;
+}
+const { product } = Astro.props;
+const variant = firstVariant(product);
+const refusal = unsellable(product);
+const out = soldOut(product, variant);
+const hasChoices = product.options?.some((option) => option.variant);
+const missing = hasChoices && !variant;
+const unavailable = refusal || (missing ? "This combination is unavailable." : "");
+const canChooseQuantity = !refusal && (!out || hasChoices);
+// The cart rounds up to a multiple of the increment, including the first pack.
+const increment = product.quantity_inc || 1;
+const minimum = Math.ceil((product.quantity_min || 1) / increment) * increment;
+---
+
+<article class="product">
+  <Gallery product={product} />
+
+  <div class="details">
+    <a class="crumb" href="/">All products</a>
+    {/* A name over 40 characters sets a step smaller, so it stays a title and not a paragraph */}
+    <h1 class:list={["title", { long: (product.name?.length ?? 0) > 40 }]}>{product.name}</h1>
+    {product.price === null || missing ? <p class="price" hidden /> : <Price of={variant ?? product} currency={product.currency} />}
+
+    {/* src/scripts/cart.ts adds the item in the browser and sets data-state: idle, pending, added, refused, unconfirmed.
+        Without the script the form does nothing, so it has no action to post to. */}
+    <form class="buy" data-product={product.id} data-state="idle">
+      {!refusal && <Options product={product} />}
+      {canChooseQuantity && (
+        <label class="quantity">Quantity <input data-quantity type="number" min={minimum} step={increment} value={minimum} required /></label>
+      )}
+      <button type="submit" disabled={out || Boolean(unavailable)}>{unavailable ? "Not available" : out ? "Sold out" : "Add to cart"}</button>
+      <p class="status" role="status">{unavailable}</p>
+      <button class="checkout" type="button" hidden>Checkout</button>
+    </form>
+
+    {/* The description is the store's own HTML */}
+    {product.description && <div class="description" set:html={product.description} />}
+  </div>
+</article>
+
+<style>
+  /* Pictures beside details, stacked when narrow */
+  .product {
+    display: grid;
+    align-items: start;
+    gap: calc(var(--space) * 2) clamp(var(--space) * 2, 5vw, var(--space) * 5);
+  }
+  @media (min-width: 48rem) {
+    .product { grid-template-columns: minmax(0, 7fr) minmax(18rem, 5fr); }
+  }
+  .details {
+    position: sticky;
+    top: calc(var(--space) * 2);
+    display: grid;
+    gap: calc(var(--space) * 1.5);
+  }
+  /* The way back to the catalog, small above the name */
+  .crumb {
+    justify-self: start;
+    margin-bottom: calc(var(--space) * -0.75);
+    color: var(--muted);
+    font-size: var(--small);
+    text-decoration: none;
+  }
+  .crumb:hover { color: var(--text); text-decoration: underline; }
+  .title.long { font-size: calc(var(--title) * 0.625); letter-spacing: -0.025em; line-height: 1.15; }
+  .details > :global(.price) { margin-top: calc(var(--space) * -0.75); font-size: 1.25rem; }
+
+  .buy { display: grid; gap: calc(var(--space) * 1.25); }
+  button {
+    margin-top: calc(var(--space) / 2);
+    padding: 1em 1.5em;
+    border: 0;
+    border-radius: var(--round);
+    background: var(--accent);
+    color: var(--on-accent);
+    font: inherit;
+    font-weight: 500;
+    cursor: pointer;
+    transition: opacity 0.15s;
+  }
+  button:not(:disabled):hover { opacity: 0.88; }
+  .buy[data-state="pending"] button { opacity: 0.55; cursor: progress; }
+  /* Sold out: the button stays in place, switched off */
+  button:disabled { background: var(--surface); color: var(--muted); cursor: not-allowed; }
+  .status { min-height: 1lh; margin-top: calc(var(--space) * -0.5); font-size: var(--small); text-align: center; }
+  .checkout { justify-self: center; margin: 0; padding: 0.4em 1em; }
+  .quantity { display: flex; align-items: center; gap: 0.75em; font-size: var(--small); }
+  .quantity input { width: 5em; padding: 0.4em; font: inherit; }
+  .buy[data-state="refused"] .status { color: var(--alert); }
+</style>
+
+<style is:global>
+  /* The description's markup is the store's, not this component's, so these rules are global.
+     Descriptions are pasted from anywhere: headings stay text-sized, nothing breaks the column,
+     and inline colors and fonts from a word processor give way to the page's. */
+  .description { max-width: 34em; color: var(--muted); text-wrap: pretty; }
+  .description > * + * { margin-top: 0.75em; }
+  .description :is(ul, ol) { padding-left: 1.25em; list-style: revert; }
+  .description ul { list-style-type: "–\2002"; }
+  .description :is(strong, b, th, h1, h2, h3, h4, h5, h6) { color: var(--text); font-weight: 500; }
+  .description :is(h1, h2, h3, h4, h5, h6) { margin-bottom: -0.5em; font-size: 1em; }
+  .description :is(img, video, iframe) { max-width: 100%; height: auto; border-radius: var(--radius); }
+  .description table { display: block; max-width: 100%; overflow-x: auto; border-collapse: collapse; }
+  .description :is(td, th) { padding: 0.25em 1em 0.25em 0; border-bottom: 1px solid var(--line); text-align: left; }
+  .description a { color: var(--text); }
+  .description [style] { color: inherit !important; font-family: inherit !important; font-size: inherit !important; line-height: inherit !important; background: none !important; }
+</style>

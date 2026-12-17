@@ -1,0 +1,77 @@
+---
+// A product in the grid: tile, name, price. Without a product it draws a placeholder.
+import type { Product } from "swell-js";
+import { soldOut } from "../lib/product";
+import Media from "./Media.astro";
+import Price from "./Price.astro";
+
+interface Props {
+  product?: Product;
+  /** For images below the first row */
+  lazy?: boolean;
+}
+const { product, lazy } = Astro.props;
+---
+
+{
+  product ? (
+    <a class="card" href={`/products/${product.slug}`}>
+      <Media file={product.images?.[0]?.file} name={product.name} width={320} lazy={lazy} transition={`p-${product.slug}`} />
+      <h2 class="name">{product.name}</h2>
+      <Price of={product} currency={product.currency}>
+        {soldOut(product) && <>{" "}<span class="stock">Sold out</span></>}
+      </Price>
+    </a>
+  ) : (
+    <div class="card">
+      <Media width={320} />
+      <p class="name" />
+      <p class="price" />
+    </div>
+  )
+}
+
+<style>
+  /* A long name stops at two lines; the product page has it whole.
+     A flex column, not a grid: Safari sizes grid rows short after an item with aspect-ratio
+     and a margin, and the name under the tile was cut off. */
+  .card {
+    display: flex;
+    flex-direction: column;
+    gap: calc(var(--space) / 8);
+    color: var(--muted); /* the price; the name is in ink */
+    font-size: 0.9375rem;
+    line-height: 1.4;
+    text-decoration: none;
+  }
+  .card :global(.media) { margin-bottom: calc(var(--space) * 0.625); }
+  .name {
+    display: -webkit-box;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+    line-clamp: 2;
+    overflow: hidden;
+    color: var(--text);
+    font-weight: 500;
+    overflow-wrap: anywhere;
+  }
+  /* A card answers the pointer: its tile deepens a shade, white backgrounds with it */
+  a.card :global(.media) { transition: background-color 0.2s; }
+  a.card:hover :global(.media) { background-color: color-mix(in srgb, var(--text) 4%, var(--surface)); }
+  a.card:hover .name { text-decoration: underline; }
+  /* Sold out: the words after the price, in ink. The picture is left alone: a fade that hides
+     a light photo turns a dark one to fog, so the words carry it */
+  .stock { margin-left: 0.35em; color: var(--text); }
+
+  /* The placeholder: bars one text line tall, where a name and a price would be */
+  .name:empty, .price:empty {
+    width: 60%;
+    height: 0.5lh;
+    margin-block: 0.25lh;
+    border-radius: var(--radius);
+    background: var(--surface);
+  }
+  .price:empty { width: 24%; }
+  :global(li:nth-child(3n + 2)) > .card > .name:empty { width: 44%; }
+  :global(li:nth-child(3n + 3)) > .card > .name:empty { width: 72%; }
+</style>

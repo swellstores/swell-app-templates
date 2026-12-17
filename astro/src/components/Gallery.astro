@@ -1,0 +1,53 @@
+---
+// Every image of a product, in order, each whole on its tile. No image: one tile with the initial.
+// To show one picture only, delete this file and put in its place in ProductView.astro:
+// <Media file={product.images?.[0]?.file} name={product.name} width={720} transition={`p-${product.slug}`} />
+import type { Product } from "swell-js";
+import Media from "./Media.astro";
+
+interface Props {
+  product: Product;
+}
+const { product } = Astro.props;
+const images = product.images?.length ? product.images : [undefined];
+---
+
+<div class="gallery">
+  {
+    images.map((image, index) => (
+      <Media
+        file={image?.file}
+        alt={image?.caption || product.name || ""}
+        name={product.name}
+        width={index === 0 ? 720 : 360}
+        lazy={index > 0}
+        transition={index === 0 ? `p-${product.slug}` : undefined}
+      />
+    ))
+  }
+</div>
+
+<style>
+  .gallery { display: grid; gap: calc(var(--space) / 2); }
+  @media (min-width: 48rem) {
+    /* The first image large, the rest in pairs; an odd one out at the end goes wide */
+    .gallery { grid-template-columns: 1fr 1fr; }
+    .gallery > :global(:first-child), .gallery > :global(:last-child:nth-child(even)) { grid-column: 1 / -1; }
+  }
+  /* On a phone the images swipe sideways and the next one peeks in */
+  @media (max-width: 47.99rem) {
+    .gallery {
+      grid-auto-flow: column;
+      grid-auto-columns: 88%;
+      margin-inline: calc(var(--gutter) * -1);
+      padding-inline: var(--gutter);
+      overflow-x: auto;
+      overscroll-behavior-x: contain;
+      scroll-snap-type: x mandatory;
+      scroll-padding-inline: var(--gutter);
+      scrollbar-width: none;
+    }
+    .gallery:has(> :global(:only-child)) { grid-auto-columns: 100%; }
+    .gallery > :global(*) { scroll-snap-align: start; }
+  }
+</style>

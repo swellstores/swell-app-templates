@@ -1,0 +1,13 @@
+---
+// Every address shows this page while no store is connected: see src/middleware.ts.
+import Layout from "../layouts/Layout.astro";
+
+if (Astro.locals.swell) return Astro.redirect("/");
+---
+
+<Layout title="Not connected">
+  <div class="notice">
+    <h1 class="title">Not connected to a store</h1>
+    <p class="note">Run <code>swell app dev</code> to connect.</p>
+  </div>
+</Layout>

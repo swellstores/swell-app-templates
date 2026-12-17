@@ -1,0 +1,81 @@
+---
+// A product's choices, inside the Add to cart form: one fieldset per option that makes
+// variants (size, color), one radio per value, the first value chosen. Each radio is named
+// after its option, so the form's values are the item's options.
+// To sell products without choices only, delete this file and its tag in ProductView.astro:
+// the store then refuses a product that needs a variant, and the form shows its message.
+import type { Product } from "swell-js";
+import { productVariants, soldOut } from "../lib/product";
+import Price from "./Price.astro";
+
+interface Props {
+  product: Product;
+}
+const { product } = Astro.props;
+const options = (product.options ?? []).filter((option) => option.variant && option.values?.length);
+const variants = productVariants(product);
+---
+
+{
+  options.map((option) => (
+    <fieldset class="option">
+      <legend>{option.name}</legend>
+      {option.values?.map((value, index) => (
+        <label>
+          <input type="radio" name={option.name} value={value.name} data-id={value.id} checked={index === 0} />
+          <span>{value.name}</span>
+        </label>
+      ))}
+    </fieldset>
+  ))
+}
+{
+  /* A variant has its own price and its own stock. Each waits here under the ids of its
+     values, and the script below shows the chosen one. */
+  variants.map((variant) => (
+    <template data-variant={[...(variant.option_value_ids ?? [])].sort().join()} data-sold-out={soldOut(product, variant)}>
+      <Price of={variant} currency={product.currency} />
+    </template>
+  ))
+}
+
+<script>
+  const form = document.querySelector<HTMLFormElement>(".buy");
+  form?.addEventListener("change", (event) => {
+    if (!(event.target instanceof HTMLInputElement) || event.target.type !== "radio") return;
+    const chosen = [...form.querySelectorAll<HTMLInputElement>("input:checked")].map((input) => input.dataset.id);
+    const variant = form.querySelector<HTMLTemplateElement>(`template[data-variant="${chosen.sort().join()}"]`);
+    const price = form.parentElement!.querySelector<HTMLElement>(".price")!;
+    if (variant) {
+      price.replaceWith(variant.content.cloneNode(true));
+    } else {
+      price.hidden = true;
+      price.replaceChildren();
+    }
+    const button = form.querySelector<HTMLButtonElement>('[type="submit"]')!;
+    button.disabled = !variant || variant.dataset.soldOut === "true";
+    button.textContent = !variant ? "Not available" : button.disabled ? "Sold out" : "Add to cart";
+    form.dataset.state = "idle";
+    form.querySelector<HTMLElement>(".status")!.textContent = variant ? "" : "This combination is unavailable.";
+    form.querySelector<HTMLElement>(".checkout")!.hidden = true;
+  });
+</script>
+
+<style>
+  .option { display: flex; flex-wrap: wrap; gap: calc(var(--space) / 2); }
+  .option legend { margin-bottom: calc(var(--space) / 2); font-size: var(--small); color: var(--muted); }
+  .option label { position: relative; cursor: pointer; }
+  .option input { position: absolute; opacity: 0; pointer-events: none; }
+  .option span {
+    display: block;
+    min-width: 3.25rem;
+    padding: 0.55em 1.1em;
+    border: 1px solid var(--line);
+    border-radius: var(--round);
+    text-align: center;
+    transition: border-color 0.15s;
+  }
+  .option label:hover span { border-color: var(--muted); }
+  .option input:checked + span { border-color: var(--accent); background: var(--accent); color: var(--on-accent); }
+  .option input:focus-visible + span { outline: 2px solid var(--text); outline-offset: 3px; }
+</style>

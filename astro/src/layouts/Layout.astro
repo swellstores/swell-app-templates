@@ -1,0 +1,37 @@
+---
+import { Font } from "astro:assets";
+import { getStorefrontConfig } from "@swell/apps-sdk";
+import favicon from "../assets/favicon.svg?url";
+import Header from "../components/Header.astro";
+import { storeName } from "../store";
+import "../styles/site.css";
+
+interface Props {
+  /** Before the store's name in the browser tab. The home page has none. */
+  title?: string;
+}
+const { title } = Astro.props;
+const { swell } = Astro.locals;
+---
+
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>{title ? `${title} · ${storeName}` : storeName}</title>
+    <link rel="icon" href={favicon} />
+    <Font cssVariable="--font-host-grotesk" preload />
+  </head>
+  <!-- data-swell is the store's public config, for swell-js in the browser (src/scripts/cart.ts).
+       Header.astro also renders the verified cart seed for this document. -->
+  <body class="site" data-swell={swell && JSON.stringify(getStorefrontConfig(swell))}>
+    <Header />
+    <main>
+      <slot />
+    </main>
+    <footer>
+      <p>© {new Date().getFullYear()} {storeName}</p>
+    </footer>
+  </body>
+</html>

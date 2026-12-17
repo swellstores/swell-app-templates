@@ -1,0 +1,123 @@
+/* The look of the whole storefront: tokens, the page frame and the text every page shares.
+   Each component carries its own styles. `.site` is the <body> class.
+   The catalog is not ours to control: any number of products, photos of any shape and
+   tone, names of any length. So the look comes from type, spacing and one tile surface,
+   never from the photos. Ink on paper, one typeface, two weights.
+   Content is square, controls are round. */
+
+/* Tokens: the whole look. Restyle here first. */
+.site {
+  --font: var(--font-host-grotesk), ui-sans-serif, system-ui, sans-serif;  /* the font is set in astro.config.mjs */
+  --title: clamp(2rem, 1.4rem + 2vw, 3rem);  /* page titles, phone to desktop */
+  --small: 0.875rem;    /* labels, status, footer */
+  --bg: #fff;
+  --surface: #f3f2f0;   /* the tile under every image, placeholders, code */
+  --text: #1c1c1b;
+  --muted: #74736f;     /* prices, labels, footer */
+  --line: #e7e6e3;      /* rules, option borders */
+  --accent: #1c1c1b;    /* button, chosen option, cart count */
+  --on-accent: #fff;
+  --alert: #b8321d;     /* sale price, refused message */
+  --radius: 0;          /* content: tiles, placeholders. Square, so a photo sits on its tile like a print on a mat */
+  --round: 99rem;       /* controls: button, options, cart count */
+  --space: 1rem;        /* every gap and padding is a multiple of this */
+  --gutter: clamp(1rem, 4vw, 3rem);  /* page edges */
+  --page: 80rem;        /* widest content */
+  --ratio: 1;           /* every tile. Square holds a portrait and a landscape equally well */
+  --inset: 9%;          /* space between a tile's edge and its image, of the tile's width */
+}
+
+*, ::before, ::after { box-sizing: border-box; }
+h1, h2, p, ul, fieldset, legend { margin: 0; padding: 0; border: 0; font: inherit; list-style: none; }
+a { color: inherit; text-underline-offset: 0.25em; text-decoration-thickness: 1px; }
+img { display: block; max-width: 100%; }
+:focus-visible { outline: 2px solid var(--text); outline-offset: 3px; }
+::selection { background: var(--text); color: var(--bg); }
+.sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+
+/* Layout: header, main and footer are full-width rows, content centered at --page */
+.site {
+  display: flex;
+  flex-direction: column;
+  min-height: 100dvh;
+  margin: 0;
+  background: var(--bg);
+  color: var(--text);
+  font: 400 1rem/1.5 var(--font);
+  font-synthesis: none;
+  -webkit-font-smoothing: antialiased;
+  color-scheme: light;
+}
+.site > * { padding-inline: max(var(--gutter), 50% - var(--page) / 2); }
+main {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  padding-block: var(--space) calc(var(--space) * 6);
+}
+footer {
+  padding-block: calc(var(--space) * 2);
+  border-top: 1px solid var(--line);
+  color: var(--muted);
+  font-size: var(--small);
+}
+
+/* Page titles: the home heading, a product's name, the not-connected message */
+.title {
+  font-size: var(--title);
+  font-weight: 500;
+  letter-spacing: -0.035em;
+  line-height: 1.05;
+  text-wrap: balance;
+  overflow-wrap: anywhere;
+}
+/* The number of products, set like a footnote mark: its top on the title's cap line (0.7 of the size) */
+.title sup {
+  margin-left: 0.25em;
+  color: var(--muted);
+  font-size: 0.8125rem;
+  font-weight: 400;
+  letter-spacing: 0;
+  line-height: 0;
+  vertical-align: calc(var(--title) * 0.7 - 1cap);
+  font-variant-numeric: tabular-nums;
+}
+main > .title { margin-block: calc(var(--space) * 1.5) calc(var(--space) * 3); }
+main > .title:has(+ .note) { margin-bottom: var(--space); }
+
+/* Notes: empty store, not connected, not found. One line under the title, a command in code, a link in ink. */
+.note {
+  max-width: 32rem;
+  margin-bottom: calc(var(--space) * 3);
+  color: var(--muted);
+  font-size: 1.125rem;
+  text-wrap: pretty;
+}
+.note a { color: var(--text); }
+/* Not connected, not found: title and note alone, in the middle of the page */
+.notice { width: 100%; margin: auto; text-align: center; }  /* full width: shrunk to its text, Safari wraps the note a pixel early */
+.notice .title { margin-bottom: calc(var(--space) * 0.75); }
+.notice .note { margin: 0 auto; }
+code {
+  padding: 0.15em 0.45em;
+  border-radius: calc(var(--radius) * 1.5);
+  background: var(--surface);
+  color: var(--text);
+  font: 0.85em/1 ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+  white-space: nowrap;
+  user-select: all;
+}
+
+/* Page transitions: a cross-fade from page to page, and a product's picture moves from its
+   card onto its page, because the card's tile and the page's first tile carry the same
+   view-transition-name. The browser does it between two plain page loads: no router, no script.
+   To drop them, delete this block, and the `transition` prop of Media.astro with its two uses. */
+@view-transition { navigation: auto; }
+::view-transition-group(*) { animation-duration: 0.4s; animation-timing-function: cubic-bezier(0.2, 0.7, 0.2, 1); }
+@media (prefers-reduced-motion: reduce) {
+  @view-transition { navigation: none; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *, ::before, ::after { animation: none !important; transition: none !important; scroll-behavior: auto !important; }
+}
