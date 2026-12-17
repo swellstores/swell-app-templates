@@ -1,13 +1,24 @@
+import type { ReactNode } from 'react'
+
 export default function Card({
   title,
   file,
+  action,
   children,
-}: Readonly<{ title: string; file: string; children: React.ReactNode }>) {
+}: {
+  title: string
+  file: string
+  action?: ReactNode
+  children: ReactNode
+}) {
   return (
-    <li className="card">
-      <h2>{title}</h2>
+    <section className="card">
+      <header>
+        <h2>{title}</h2>
+        {action}
+      </header>
       <div className="card-body">{children}</div>
       <code className="file">{file}</code>
-    </li>
+    </section>
   )
 }

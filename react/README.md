@@ -4,10 +4,7 @@ The frontend of a Swell app, built with React, Vite and TypeScript. Swell builds
 it, hosts it and connects it to the store where the app is installed. You do not
 need a Cloudflare account.
 
-The app has two parts. `src/` is a React app that renders in the browser.
-`worker/` is a small server, a Cloudflare Worker, for the endpoints the browser
-calls. There is no server rendering and no router: every page address serves the
-same app, so add a client-side router when the app needs more pages.
+The React app in `src/` runs in the browser. The Cloudflare Worker in `worker/` serves the app and its private endpoints. Open a product from the home page to try `/products/:slug`. Both views use the same cart client. The Worker serves the app shell on a direct visit or reload.
 
 ## Develop
 
@@ -39,15 +36,20 @@ The code and this table are the starting points for extending the app:
 | Need | Example |
 | --- | --- |
 | Read the catalog in the browser | `src/components/catalog-card.tsx` |
-| Use the cart in the browser | `src/components/cart-card.tsx` |
+| Add a single product from the catalog | `src/components/cart-card.tsx` |
+| Choose a variant and quantity | `src/components/product-page.tsx`, `src/components/product-form.tsx` |
+| Display the count and the last cart message | `src/components/cart-badge.tsx` |
+| Add items and open hosted checkout | `src/components/swell-provider.tsx` |
 | Recognize store users and read private Backend data | `getStoreUser` in `worker/index.ts`, `src/components/store-user-card.tsx` |
 | Add a public endpoint or store-user-only POST | `getHello` and `postHello` in `worker/index.ts` |
 | Configure the browser's `swell-js` client | `getConfig` in `worker/index.ts`, `src/App.tsx`, `src/components/swell-provider.tsx` |
 | Display a Swell image | `src/components/swell-image.tsx` |
 
-`worker/swell.ts` reads Swell's context from the request. The context contains
-credentials: keep it in the Worker. Only `getStorefrontConfig(context)` goes to
-the browser. Verify the context once per request and pass it on.
+`worker/swell.ts` verifies the context once per request. Keep credentials and the raw context in the Worker. The private, uncached `/app-api/config` response contains public configuration from `getStorefrontConfig` and an optional cart observation from `getStorefrontCartSeed`. A new storefront requests `storefront.context: "summary"`. The badge shows “Cart” alone when the count is unknown.
+
+The home page reads three products once. The middle card adds a single item or links to the product page for choices. Both views request lazy sessions on catalog reads.
+
+Use `const { count, pending, message, addItem, checkout } = useCart()` from `src/swell.ts` in a component. Call `addItem(product)` for one unit or `addItem(product, quantity, options)` for a selection. Disable the controls while `pending` is true. Keep `count` and `message` visible when replacing the demo cards. An add can finish with a refusal or a lost reply. The provider checks the cart once after a lost reply and leaves any retry to the shopper. On click, `checkout()` reads the current cart and opens its `checkout_url`.
 
 - **Storefront API:** call `useSwell()` from `src/swell.ts` in a component for
   products, cart, account and checkout. It works on the visitor's session

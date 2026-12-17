@@ -39,7 +39,10 @@ The code and this table are the starting points for extending the app:
 | Need | Example |
 | --- | --- |
 | Read the catalog on the server | `components/catalog-card.tsx` |
-| Use the cart in the browser | `components/cart-card.tsx` |
+| Add one catalog item | `components/cart-card.tsx` |
+| Show a product and buy a selected variant | `app/products/[slug]/page.tsx`, `components/product-form.tsx` |
+| Show the count and the last cart message | `components/cart-badge.tsx` |
+| Add items and open hosted checkout | `components/swell-provider.tsx` |
 | Recognize store users and read private Backend data | `components/store-user-card.tsx` |
 | Add a public endpoint or store-user-only POST | `app/app-api/hello/route.ts` |
 | Configure the browser's `swell-js` client | `app/layout.tsx`, `components/swell-provider.tsx` |
@@ -47,7 +50,14 @@ The code and this table are the starting points for extending the app:
 
 `lib/swell.ts` connects the server SDK to the framework. It reads Swell's context
 and verifies it once per request, however many helpers run. The context contains
-credentials: keep it on the server. Only `getPublicConfig()` goes to the browser.
+credentials. Keep it on the server. The root layout passes the public config and
+the verified cart seed to one provider. A storefront scaffold requests
+`storefront.context: "summary"`. The count starts in the HTML and follows cart
+updates across client navigation. With no summary the page shows “Cart” alone.
+
+The home page reads three products once. The middle card adds one item or links to its options. Both pages use lazy catalog reads and turn off link prefetch.
+
+Use `const { count, pending, message, addItem, checkout } = useCart()` from `components/swell-provider.tsx` in a client component. Call `addItem(product)` for one unit or `addItem(product, quantity, options)` for a selection. Disable the controls while `pending` is true. Keep `count` and `message` visible when replacing the demo cards. An add can finish with a refusal or a lost reply. The provider checks the cart once after a lost reply and leaves any retry to the shopper. On click, `checkout()` reads the current cart and opens its `checkout_url`.
 
 - **Storefront API:** use `getStorefront()` on the server or `useSwell()` in a
   client component for products, cart, account and checkout. They share the

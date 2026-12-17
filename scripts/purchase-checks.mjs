@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 
 // Use a real pair of pointer clicks. The first request can finish before the
 // second click, unlike two synchronous calls to button.click().
-export async function verifyDoubleClick(page, state, productId) {
+async function verifyDoubleClick(page, state, productId) {
   const add = page.getByRole('button', { name: 'Add to cart' });
   const badge = page.locator('.cart .count, [data-cart-count]');
   const before = Number(await badge.textContent());
@@ -119,5 +119,26 @@ async function verifyLostReply(page, state) {
     await page.getByText(/Reload the page before adding again/).waitFor();
     assert.equal(await badge.textContent(), '');
     assert.equal(await page.getByText(/Check the updated cart count/).count(), 0);
+  } finally { await writer.close(); }
+}
+
+export async function verifyQuickAdd(origin, page, state) {
+  state.catalog = [
+    { id: 'plan', name: 'Monthly', slug: 'monthly', purchase_options: { subscription: { active: true } } },
+    { id: 'members', name: 'Members only', slug: 'members', purchase_options: {}, price: null },
+    { id: 'mug', name: 'Mug', slug: 'mug', purchase_options: {}, price: 0 },
+  ];
+  const context = page.context();
+  await context.clearCookies();
+  await page.goto(origin, { waitUntil: 'networkidle' });
+  await page.getByRole('button', { name: /Cart.*checkout/i }).click();
+  const empty = page.getByText('Your cart is empty.', { exact: true });
+  await empty.waitFor();
+  const writer = await context.newPage();
+  try {
+    await writer.goto(origin, { waitUntil: 'networkidle' });
+    await verifyDoubleClick(writer, state, 'mug');
+    await empty.waitFor({ state: 'hidden' });
+    assert.equal(await page.locator('[data-cart-count]').textContent(), '');
   } finally { await writer.close(); }
 }

@@ -26,30 +26,20 @@ export default async function StoreUserCard() {
   }
 
   return (
-    <Card title="Recognize store users" file="components/store-user-card.tsx">
+    <Card title="Dashboard user" file="components/store-user-card.tsx">
       {storeUser ? (
         <p>
-          You are viewing as {name ? "" : "a "}
-          <span className="font-medium text-slate-950">{name ? `store user ${name}` : "store user"}</span>.
+          Signed in as <span className="font-medium text-slate-950">{name || "a store user"}</span>.
           {message && ` ${message}`}
         </p>
       ) : context?.storefrontId ? (
-        // A request for a storefront carries its id. Its viewers are shoppers.
-        <>
-          <p>
-            This is a <span className="font-medium text-slate-950">storefront</span>: every viewer is a shopper, and no
-            store user is recognized here.
-          </p>
-          <p className="mt-2">This card is a pattern for dashboard apps: delete it from a storefront.</p>
-        </>
+        <p>You’re browsing as a shopper. In the dashboard, this card shows the signed-in user.</p>
       ) : (
         <>
-          <p>
-            You are viewing as a <span className="font-medium text-slate-950">visitor</span>.
-          </p>
+          <p>You’re browsing as a visitor.</p>
           <p className="mt-2">
-            Run <code className="whitespace-nowrap rounded bg-slate-900/5 px-1.5 py-0.5 text-[0.85em]">swell app dev --store-user</code>{" "}
-            to view it the way it opens inside the Swell dashboard.
+            Preview a dashboard user with{" "}
+            <code className="whitespace-nowrap rounded bg-slate-900/5 px-1.5 py-0.5 text-[0.85em]">swell app dev --store-user</code>.
           </p>
         </>
       )}
