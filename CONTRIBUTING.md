@@ -30,7 +30,9 @@ The checks copy the template to an isolated directory, install its lockfile, sim
 
 Set `PLAYWRIGHT_FIREFOX_EXECUTABLE` to a Playwright Firefox executable to repeat the cart navigation checks in Firefox. Stop during a slow checkout can leave navigation unfinished in this browser.
 
-Run `npm run verify -- astro vinext` with the built CLI. Astro and Vinext use the published `swell-js` and `@swell/apps-sdk` packages. The gateway must support lazy catalog reads and signed cart observations. The CLI reads `swell.storefront.context` from compatible frontend manifests to opt storefronts into the cart summary.
+Run `npm run verify -- astro vinext react` with the built CLI. Astro, Vinext and React use the published `swell-js` and `@swell/apps-sdk` packages. The gateway must support lazy catalog reads and signed cart observations. The CLI reads `swell.storefront.context` from compatible frontend manifests to opt storefronts into the cart summary.
+
+`scripts/cart-checks.mjs` exercises Vinext and React + Vite with the same signed storefront fixture. It checks variant pricing, extras, quantity rules, missing combinations, uncertain writes, cross-tab changes and hosted checkout. Vinext receives the initial cart in the HTML. React + Vite receives it from `/app-api/config`. Count these gateway observations separately from browser API requests.
 
 ## Deviations from the Vinext 1.4.5 scaffold
 
@@ -187,7 +189,6 @@ files; only dependency ranges moved. The complete changes to the generated tree 
 - `public/_headers`: immutable caching for hashed `/assets/*`.
 - `scripts/prepare-managed.mjs` and its two byte-for-byte snapshots restore the
   managed settings after C3 rewrites them, then delete themselves.
-- `.gitignore`: upstream's.
 - `.dev.vars`: names the header-signature verification switch, left enabled.
   Tracked in this repository although `.gitignore` covers it, as in Vinext.
   Managed package capture verifies that the file is excluded from deployment.
@@ -195,7 +196,7 @@ files; only dependency ranges moved. The complete changes to the generated tree 
 - Removed: upstream's README, the hero image and Cloudflare logo, and the social
   links section with its styles.
 
-`src/main.tsx`, `src/index.css`, the TypeScript configs, `.oxlintrc.json` and the
+`src/main.tsx`, the TypeScript configs, `.oxlintrc.json` and the
 files under `public/` other than `_headers` are upstream's, unchanged.
 
 ## React: the Swell layer
@@ -206,16 +207,11 @@ it minimal: one way to do each thing.
 - `package.json`: `@swell/apps-sdk` and `swell-js`, pinned.
 - `worker/swell.ts`: reads and verifies Swell's context from the request.
   `worker/index.ts` replaces upstream's `/api/` example with a small route list
-  under `/app-api`: the public config for `swell-js`, the store user check with a
+  under `/app-api`, including public config and an optional cart observation, the store user check with a
   Backend API read, and the example endpoint with a store-user-only POST.
-- `src/swell.ts` and `src/components/`: `useSwell()` and the `swell-js` provider,
-  three cards, one pattern per file (browser catalog read, browser cart, store
-  user check through the Worker), plus the card shell and `SwellImage`.
-- `src/App.tsx` keeps upstream's page structure and replaces its two demo buttons
-  with the three pattern cards, adds "connecting", "not connected" and "failed"
-  states, and puts the Swell docs and the "API route" link among upstream's
-  documentation links. `src/App.css` is upstream's, less the removed sections,
-  plus the card styles on upstream's variables.
+- `src/swell.ts` and `src/components/swell-provider.tsx` create one browser client, subscribe to its cart count and serialize add and checkout actions across both views.
+- `src/App.tsx` handles connection states, developer links and navigation between the three example cards and `/products/:slug`. The catalog and quick add share a single browser read. Storefront pages skip the dashboard user lookup.
+- `src/components/product-page.tsx` shows product images, a description with restricted markup, options, price and the quantity form. `src/cart-product.ts` checks what the form can sell. `src/App.css` and `src/index.css` cover narrow screens, keyboard focus and light and dark themes.
 - The code and `README.md` guide the app developer and coding agent. No
   `AGENTS.md` is shipped.
 

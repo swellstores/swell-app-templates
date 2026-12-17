@@ -87,8 +87,10 @@ for (const name of templates) {
         assert.deepEqual(await fs.readFile(path.join(scriptsPath, file)), remainingContents[index]);
       }
     }
-    if (name === 'vinext') {
+    if (name === 'react' || name === 'vinext') {
       assert.equal(expectedManifest.swell?.storefront?.context, 'summary', 'declare the cart summary consumed by this scaffold');
+    }
+    if (name === 'vinext') {
       // New route types must work before a build and after a route is removed.
       const route = path.join(cwd, 'app/check-route/[id]/page.tsx');
       await fs.mkdir(path.dirname(route), { recursive: true });

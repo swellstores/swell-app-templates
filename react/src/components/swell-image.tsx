@@ -1,20 +1,36 @@
-// An image stored in Swell (product.images[].file.url). Swell's CDN scales it to
-// the width in the URL, and crops it to fit when a height is given as well.
+// Swell's CDN accepts a width in pixels. Leave the aspect ratio to the store.
 export default function SwellImage({
   src,
   alt,
+  name,
   width,
-  height,
-}: Readonly<{ src: string; alt: string; width: number; height?: number }>) {
+  eager = false,
+}: Readonly<{
+  src?: string
+  alt: string
+  name: string
+  width: number
+  eager?: boolean
+}>) {
   let sized = src
-  try {
+  if (src && URL.canParse(src)) {
     const url = new URL(src)
-    // Twice the displayed size, for high-density screens.
     url.searchParams.set('width', String(width * 2))
-    if (height) url.searchParams.set('height', String(height * 2))
     sized = url.href
-  } catch {
-    // Not an absolute URL: use it as it is.
   }
-  return <img src={sized} alt={alt} width={width} height={height} loading="lazy" />
+  return (
+    <span className="product-media" data-initial={name.match(/[\p{L}\p{N}]/u)?.[0].toLocaleUpperCase('en-US')}>
+      {sized && (
+        <img
+          key={sized}
+          src={sized}
+          alt={alt}
+          loading={eager ? 'eager' : 'lazy'}
+          onError={(event) => {
+            event.currentTarget.hidden = true
+          }}
+        />
+      )}
+    </span>
+  )
 }
