@@ -183,9 +183,9 @@ files; only dependency ranges moved. The complete changes to the generated tree 
 - `wrangler.jsonc`: Worker name `swell-react`, qualified date `2026-09-08` and
   empty compatibility flags; the `ASSETS` binding with `html_handling: none` and
   `run_worker_first: ["/app-api/*"]`, so the Worker runs for `/app-api` only and
-  everything else is served from the assets without running code; observability and source-map upload off; and a leading comment
-  that tells the app developer when the profile is fixed, in place of upstream's
-  configuration hints.
+  everything else is served from the assets without running code; observability
+  and source-map upload off; and a leading comment that tells the app developer
+  when the profile is fixed, in place of upstream's configuration hints.
 - `vite.config.ts`: allow Swell's `.trycloudflare.com`, `.swell.store` and
   `.swell.test` tunnel hosts.
 - `public/_headers`: immutable caching for hashed `/assets/*`.
