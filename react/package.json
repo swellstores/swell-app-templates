@@ -1,9 +1,13 @@
 {
   "name": "frontend",
   "private": true,
-  "version": "0.1.9",
+  "version": "0.1.10",
   "type": "module",
-  "swell": { "storefront": { "context": "summary" } },
+  "swell": {
+    "storefront": {
+      "context": "summary"
+    }
+  },
   "scripts": {
     "dev": "vite",
     "build": "tsc -b && vite build",

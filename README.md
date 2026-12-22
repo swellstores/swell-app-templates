@@ -6,7 +6,7 @@ Starting points for building Swell app frontends and custom storefronts. Each te
 | --- | --- | --- |
 | [React + Vite](react/README.md) | Client-rendered app with a Worker for server-side endpoints and working Swell patterns | Managed hosting preview |
 | [Vinext](vinext/README.md) | App with server and client components, server-side endpoints and working Swell patterns | Managed hosting preview |
-| [Astro](astro/README.md) | A small server-rendered storefront: catalog, product page, cart and hosted checkout | Managed hosting preview, storefront apps only |
+| [Astro](astro/README.md) | A small server-rendered storefront: catalog, product page, cart and hosted checkout | Managed hosting preview |
 
 The managed templates are under development. Released Swell CLI integration and end-to-end deployment verification are pending; they are not yet a supported managed-hosting quickstart. The development CLI supports `--frontend swell-react` and `swell-vinext`; see the template READMEs for preview commands. The repository directory names are unchanged.
 

@@ -56,7 +56,8 @@ The complete changes to the generated tree are:
   Swell's package admission requires the Wrangler defaults `html_handling:
   auto-trailing-slash` and `run_worker_first: false`. The upstream generator
   sets `html_handling: none` and a list of `run_worker_first` routes. A leading
-  comment tells the app developer the profile is fixed.
+  comment tells the app developer that Swell's hosting fixes the profile and
+  self-hosting does not. The CLI sets the Worker name from the app id.
 - `vite.config.ts`: allow Swell's `.trycloudflare.com`, `.swell.store` and
   `.swell.test` tunnel hosts.
 - Move `app/api/hello` to `app/app-api/hello` because Swell owns `/api`.
@@ -119,7 +120,8 @@ complete changes to the generated tree are:
 - `wrangler.jsonc` uses the managed `ASSETS`-only profile with Worker name
   `swell-astro`, compatibility date `2026-09-08` and empty compatibility flags,
   without upstream's observability. A leading comment tells the app developer
-  the profile is fixed.
+  that Swell's hosting fixes the profile and self-hosting does not. The CLI sets
+  the Worker name from the app id.
 - `scripts/prepare-managed.mjs` and its two byte-for-byte snapshots restore the
   managed settings after C3 rewrites them, then delete themselves.
 - `.gitignore`: add `.dev.vars` files. Upstream's already covers `.env`, where
@@ -135,8 +137,8 @@ complete changes to the generated tree are:
 
 A very small real storefront, drawn from the mockup in the storefront experience
 workbench: a home grid, a product page, a cart count, add to cart and the link to
-hosted checkout. It is for storefront apps only, so it has no store user check
-and no endpoint. Keep it small: one way to do each thing, and each optional part
+hosted checkout. It has no store user check and no endpoint; `README.md` shows
+both for an app that uses it in the dashboard. Keep it small: one way to do each thing, and each optional part
 removable by deleting one file or one marked block.
 
 - `package.json`: `@swell/apps-sdk` and `swell-js`, pinned, and
@@ -182,7 +184,7 @@ files; only dependency ranges moved. The complete changes to the generated tree 
   empty compatibility flags; the `ASSETS` binding with `html_handling: none` and
   `run_worker_first`, so the Worker answers `/app-api` and passes everything else
   to the assets; observability and source-map upload off; and a leading comment
-  that tells the app developer the profile is fixed, in place of upstream's
+  that tells the app developer when the profile is fixed, in place of upstream's
   configuration hints.
 - `vite.config.ts`: allow Swell's `.trycloudflare.com`, `.swell.store` and
   `.swell.test` tunnel hosts.
