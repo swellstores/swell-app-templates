@@ -93,3 +93,8 @@ swell app push    # build and deploy, from the app folder
 ```
 
 Requires Node.js 22.19 or newer. Managed hosting is in preview.
+
+To host it in your own Cloudflare account, set `frontend.hosting` to
+`self-hosted` in `swell.json`, sign in with `npx wrangler login`, set
+`CLOUDFLARE_ACCOUNT_ID` and run `swell app push`. `wrangler.jsonc` is then
+yours to change, and its `name` must be free in that account.

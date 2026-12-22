@@ -1,9 +1,9 @@
 # Swell storefront
 
 A small storefront built with [Astro](https://astro.build): the store's
-products, a page for each, a cart, and Swell's hosted checkout. Swell builds
-it, hosts it and connects it to the store where the app is installed. You do
-not need a Cloudflare account.
+products, a page for each, a cart, and Swell's hosted checkout. Swell hosts it
+and connects it to the store where the app is installed. You do not need a
+Cloudflare account.
 
 It is a place to start. Restyle it in `src/styles/site.css`, set the store's
 name in `src/store.ts`, cut the parts you do not need and add your own pages.
@@ -46,6 +46,33 @@ Each optional part says in its own comment how to remove it: the gallery
 (`Price.astro`), paging (`Pages.astro`), page transitions (`site.css`) and the
 empty store's dashboard hint (`index.astro`).
 
+## Pages for the dashboard
+
+In an admin or integration app, the Swell dashboard shows this frontend to the
+store's users. Its address is still public, so every page and endpoint that
+reads private data checks who is asking first:
+
+```astro
+---
+// src/pages/orders.astro
+import { SwellBackendAPI } from "@swell/apps-sdk";
+import Layout from "../layouts/Layout.astro";
+
+const { swell } = Astro.locals;
+// The backend client acts as the app, whoever is asking
+const orders = swell.storeUser
+  ? await new SwellBackendAPI({ context: swell }).get("/orders", { limit: 10 })
+  : null;
+---
+
+<Layout title="Orders">
+  {orders ? <p>{orders.count} orders</p> : <p>Open this app from the Swell dashboard.</p>}
+</Layout>
+```
+
+An endpoint calls `requireStoreUser(context.locals.swell)` from
+`@swell/apps-sdk`, which throws a 401 error for everyone else.
+
 ## What the hosting asks
 
 - **Every page renders on request.** Do not prerender a page: one build serves
@@ -55,8 +82,8 @@ empty store's dashboard hint (`index.astro`).
 - **The browser loads the SDK on action.** The product form adds the selected options and quantity. Clicking Cart or Checkout reads the current full cart and opens its hosted `checkout_url`. Reloading the catalog or product page needs only the catalog or product read.
 - **Endpoints go under `src/pages/app-api`.** Swell reserves `/api` and
   `/functions`.
-- **`wrangler.jsonc` is fixed.** A changed compatibility date, flag, binding or
-  variable is rejected at push. Astro's sessions and image service would each
+- **Hosted by Swell, `wrangler.jsonc` is fixed.** A changed compatibility date,
+  flag, binding or variable is rejected at push. Astro's sessions and image service would each
   add a binding, so `astro.config.mjs` turns them off.
 - **`.env` holds `ASTRO_KEY`**, which `swell create app` generated for this
   project. `swell app push` builds with it, so unchanged source is the same
@@ -73,3 +100,8 @@ swell app push    # build and deploy, from the app folder
 ```
 
 Requires Node.js 22.23.4 or newer. Managed hosting is in preview.
+
+To host it in your own Cloudflare account, set `frontend.hosting` to
+`self-hosted` in `swell.json`, sign in with `npx wrangler login`, set
+`CLOUDFLARE_ACCOUNT_ID` and run `swell app push`. `wrangler.jsonc` is then
+yours to change, and its `name` must be free in that account.
