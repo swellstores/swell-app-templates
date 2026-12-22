@@ -17,12 +17,8 @@ swell app dev
 ```
 
 Open the address it prints. Edits reload in place. The storefront shows the
-products of the store's test environment. If there are none yet, this adds
-eight sample products there:
-
-```sh
-swell sample-products
-```
+products of the store's test environment. If there are none yet, add one there
+in the Swell dashboard.
 
 Running `npm run dev` in this folder starts the frontend without Swell. Every
 address then says "Not connected to a store", which is expected.
@@ -48,7 +44,7 @@ this file; deployed apps always verify.
 Each optional part says in its own comment how to remove it: the gallery
 (`Gallery.astro`), product options (`Options.astro`), the sale price
 (`Price.astro`), paging (`Pages.astro`), page transitions (`site.css`) and the
-sample products line (`index.astro`).
+empty store's dashboard hint (`index.astro`).
 
 ## What the hosting asks
 

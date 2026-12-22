@@ -157,8 +157,8 @@ removable by deleting one file or one marked block.
 - `src/components/`, `src/layouts/` and `src/styles/site.css` are the mockup's
   markup and styles, each component with its own. `src/store.ts` holds the
   store's name, which Swell does not send with a request.
-- The empty store names `swell sample-products`, a CLI command, in the test
-  environment only. The template holds no products.
+- The empty store points to the Swell dashboard in the test environment only.
+  The template holds no products.
 - The code and `README.md` guide the app developer and coding agent. No
   `AGENTS.md` is shipped.
 

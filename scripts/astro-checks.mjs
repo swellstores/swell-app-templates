@@ -111,14 +111,14 @@ export async function verifyAstroTemplate(origin, asset, browser, mock) {
   assert.match(second.html, /<title>Page 2 · Store<\/title>/);
   assert.match((await get('/?page=3', { status: 404 })).body, /Page not found/);
 
-  // The empty store: the test environment names the command, a live store does not
+  // The empty store: the test environment points to the dashboard, a live store does not
   state.catalog = [];
   const empty = await get('/');
-  assert.match(empty.body, /All products 0 No products yet\. Run swell sample-products to add some\. /);
+  assert.match(empty.body, /All products 0 No products yet\. Add one in the Swell dashboard to see it here\. /);
   assert.equal(empty.html.match(/<div class="card"/g).length, 8, 'eight placeholders');
   const live = await get('/', { claims: { environment_id: null } });
   assert.match(live.body, /All products 0 No products yet\. /);
-  assert(!live.body.includes('sample-products'));
+  assert(!live.body.includes('Swell dashboard'));
   state.catalog = catalog;
 
   // A product's page: one read, every picture, the options that make variants

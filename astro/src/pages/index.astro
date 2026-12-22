@@ -21,9 +21,9 @@ if (page > 1 && products.length === 0) return Astro.rewrite("/404");
       <>
         <p class="note">
           No products yet.
-          {/* Sample products: the test environment is a developer's, so there the page names the
-              command that fills it. A live store's shoppers see only the first sentence. */}
-          {Astro.locals.swell.environmentId === "test" && <>{" "}Run <code>swell sample-products</code> to add some.</>}
+          {/* The test environment is a developer's, so there the page says where products come
+              from. A live store's shoppers see only the first sentence. */}
+          {Astro.locals.swell.environmentId === "test" && <>{" "}Add one in the Swell dashboard to see it here.</>}
         </p>
         <ul class="grid" aria-hidden="true">
           {Array.from({ length: 8 }, () => <li><ProductCard /></li>)}
