@@ -9,8 +9,10 @@ jobs:
   verify:
     runs-on: ubuntu-latest
     strategy:
+      # One broken template must not hide the state of the others
+      fail-fast: false
       matrix:
-        template: [react, vinext, react-storefront]
+        template: [astro, react, vinext, react-storefront]
         # The declared minimum and the current LTS
         node: ['22.19.0', '26.x']
     steps:
@@ -26,7 +28,7 @@ jobs:
       - run: npm ci
       - name: Install published CLI for managed-package capture
         if: matrix.template != 'react-storefront'
-        run: npm install --prefix .verification/cli --no-save --package-lock=false @swell/cli@2.9.21
+        run: npm install --prefix .verification/cli --no-save --package-lock=false @swell/cli@2.9.63
       # The runner image already has Chrome's system libraries; --with-deps would add
       # an apt install, which fails whenever the runner can't reach the Ubuntu mirrors
       - run: npx playwright install chromium
