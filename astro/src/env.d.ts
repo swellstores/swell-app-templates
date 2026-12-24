@@ -11,7 +11,17 @@ declare namespace App {
 }
 
 // `cf-typegen` leaves the Worker's runtime types out: as globals they replace the
-// browser's, and `element.append(child)` in src/scripts stops compiling.
+// browser's, and `element.append(child)` in src/scripts stops compiling. These are
+// the ones the template's bindings and `Astro.locals.cfContext` need.
 declare module "cloudflare:workers" {
   export const env: Cloudflare.Env;
+}
+
+interface Fetcher {
+  fetch: typeof fetch;
+}
+
+interface ExecutionContext {
+  waitUntil(promise: Promise<unknown>): void;
+  passThroughOnException(): void;
 }
