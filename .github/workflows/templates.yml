@@ -12,9 +12,13 @@ jobs:
       # One broken template must not hide the state of the others
       fail-fast: false
       matrix:
-        template: [astro, react, vinext, react-storefront]
+        template: [react, vinext, react-storefront]
         # The declared minimum and the current LTS
         node: ['22.19.0', '26.x']
+        include:
+          # Astro's own minimum is higher
+          - { template: astro, node: '22.23.4' }
+          - { template: astro, node: '26.x' }
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
