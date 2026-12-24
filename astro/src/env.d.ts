@@ -9,3 +9,9 @@ declare namespace App {
     storefront: import("swell-js").SwellClient;
   }
 }
+
+// `cf-typegen` leaves the Worker's runtime types out: as globals they replace the
+// browser's, and `element.append(child)` in src/scripts stops compiling.
+declare module "cloudflare:workers" {
+  export const env: Cloudflare.Env;
+}
