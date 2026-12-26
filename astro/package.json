@@ -1,7 +1,7 @@
 {
   "name": "frontend",
   "type": "module",
-  "version": "0.1.4",
+  "version": "0.1.5",
   "private": true,
   "engines": {
     "node": ">=22.23.4"
@@ -22,7 +22,7 @@
     "@swell/apps-sdk": "2.2.8",
     "astro": "7.5.0",
     "swell-js": "~5.14.0",
-    "wrangler": "4.171.0"
+    "wrangler": "4.176.1"
   },
   "devDependencies": {
     "@astrojs/check": "0.9.12",

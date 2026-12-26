@@ -105,7 +105,7 @@ complete changes to the generated tree are:
 
 - `package.json`: name `frontend` and the template version for CLI scaffolding;
   exact direct dependency versions, with `swell-js` on patch releases as in the
-  other templates, and an npm lockfile. Wrangler is 4.171.0, the version the
+  other templates, and an npm lockfile. Wrangler is 4.176.1, the version the
   adapter's Vite plugin brings, so one workerd runs `astro dev` and
   `wrangler types`; the other templates are on 4.170.0. `engines` is upstream's
   Node `>=22.23.4`. `@astrojs/check` and TypeScript 6.0 are added for
