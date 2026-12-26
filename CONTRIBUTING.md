@@ -105,11 +105,14 @@ complete changes to the generated tree are:
 
 - `package.json`: name `frontend` and the template version for CLI scaffolding;
   exact direct dependency versions, with `swell-js` on patch releases as in the
-  other templates, and an npm lockfile. Wrangler is 4.171.0, the version the
-  adapter's Vite plugin brings, so one workerd runs `astro dev` and
-  `wrangler types`; the other templates are on 4.170.0. `engines` is upstream's
-  Node `>=22.23.4`. `@astrojs/check` and TypeScript 6.0 are added for
-  `astro check`, which does not run on TypeScript 7.
+  other templates, and an npm lockfile. Wrangler is `^4.176.1`: the
+  adapter takes its Vite plugin by a range, a new app has no lockfile, and each
+  plugin release asks for a newer Wrangler. With an exact version pnpm and Yarn
+  then fail at `astro dev` and `astro build`. The lockfile has the version the
+  plugin brings, so one workerd runs `astro dev` and `wrangler types`; the
+  other templates are on 4.170.0. `engines` is upstream's Node `>=22.23.4`.
+  `@astrojs/check` and TypeScript 6.0 are added for `astro check`, which does
+  not run on TypeScript 7.
 - Scripts: upstream's `dev`, `build`, `preview` and `astro` unchanged; upstream's
   `generate-types` is named `cf-typegen`, which the CLI runs after install; add
   `typecheck`, `check` and the one-shot `prepare:managed`.
@@ -241,7 +244,7 @@ Review Cloudflare/C3, framework and dependency updates weekly. Aim for monthly r
 
 The Swell CLI pins C3 and references the tag named by its `FRONTEND_TEMPLATE_REF`. A patch release moves that tag, so template hotfixes need no CLI release. A breaking template change gets the next minor tag and a CLI release that updates `FRONTEND_TEMPLATE_REF` to it.
 
-1. Update exact dependencies and lockfiles, and bump each template's `version`. `swell-js` keeps its `~` range in every template; `@swell/apps-sdk` stays exact while its patch releases add API.
+1. Update exact dependencies and lockfiles, and bump each template's `version`. `swell-js` keeps its `~` range in every template, and Wrangler its `^` range in Astro; `@swell/apps-sdk` stays exact while its patch releases add API.
 2. Run `npm run sync` from the repository root. Each finalizer restores `scripts/managed-manifest.json` and `scripts/managed-wrangler.jsonc`, which are byte copies of the template's committed `package.json` and `wrangler.jsonc`; `npm run verify` fails while those snapshots are stale.
 3. Run `npm run verify`, then qualify fresh scaffolds as described above.
 4. Commit and push, then move the tag for a patch (`git tag -f <TAG> && git push --force origin <TAG>`) or create the next minor tag.
